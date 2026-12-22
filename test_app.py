@@ -139,8 +139,34 @@ class ServerTest(unittest.TestCase):
         for pfad in ("/app.py", "/../app.py", "/daten/kuehlschrank.db"):
             self.assertEqual(self.anfrage("GET", pfad)[0], 404)
 
+    def test_inhaltsstoffe_kommen_von_open_food_facts(self):
+        for angaben, erwartet in (
+            ({"product_name": "Marzipan", "ingredients_text": "Suiker", "ingredients_text_de": "Zucker, Mandeln"},
+             {"name": "Marzipan", "inhaltsstoffe": "Zucker, Mandeln"}),
+            ({"product_name": "Marzipan", "ingredients_text": "Suiker, _amandelen_", "ingredients_text_de": ""},
+             {"name": "Marzipan", "inhaltsstoffe": "Suiker, amandelen"}),
+            ({"product_name": "Marzipan"}, {"name": "Marzipan", "inhaltsstoffe": ""}),
+            (None, {"name": "", "inhaltsstoffe": ""}),  # Produkt dort unbekannt
+        ):
+            with self.subTest(angaben=angaben):
+                FalschesOpenFoodFacts.antworten = {} if angaben is None else {"4008400404127": angaben}
+                self.assertEqual(self.anfrage("GET", "/api/inhaltsstoffe/4008400404127"), (200, erwartet))
+
+    def test_inhaltsstoffe_zeigen_den_eigenen_namen(self):
+        FalschesOpenFoodFacts.antworten = {"4008400404127": {"product_name": "Vollmilch", "ingredients_text": "Milch"}}
+        self.anfrage("POST", "/api/bestand", {**MILCH, "name": "Meine Milch"})
+        self.assertEqual(self.anfrage("GET", "/api/inhaltsstoffe/4008400404127"),
+                         (200, {"name": "Meine Milch", "inhaltsstoffe": "Milch"}))
+
+    def test_stoerung_bei_inhaltsstoffen_wird_gemeldet(self):
+        # Eine Störung darf nicht wie "keine Zutaten bekannt" aussehen.
+        FalschesOpenFoodFacts.antworten = {"4008400404127": b"<html>Wartung</html>"}
+        status, antwort = self.anfrage("GET", "/api/inhaltsstoffe/4008400404127")
+        self.assertEqual(status, 502)
+        self.assertIn("fehler", antwort)
+
     def test_impressum_und_datenschutz_sind_von_jeder_seite_erreichbar(self):
-        for pfad in ("/", "/impressum.html", "/datenschutz.html"):
+        for pfad in ("/", "/produkt.html?barcode=4008400404127", "/impressum.html", "/datenschutz.html"):
             with self.subTest(pfad=pfad):
                 status, seite = self.anfrage("GET", pfad)
                 self.assertEqual(status, 200)
