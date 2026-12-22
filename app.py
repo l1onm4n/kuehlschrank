@@ -67,6 +67,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def address_string(self):
+        return "-"  # keine IP-Adressen im Protokoll, so steht es in der Datenschutzerklärung
+
     def antworten(self, status, daten):
         inhalt = json.dumps(daten).encode()
         self.send_response(status)

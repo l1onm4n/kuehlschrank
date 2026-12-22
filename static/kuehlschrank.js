@@ -1,10 +1,15 @@
 "use strict";
 
 const element = id => document.getElementById(id);
-const [meldung, ueberblick, formular, foto, barcode, produkt, ablauf, einlagern, suche, leer, vorlage] =
-  ["meldung", "ueberblick", "formular", "foto", "barcode", "produkt", "ablauf", "einlagern", "suche", "leer", "eintrag"].map(element);
+const [meldung, ueberblick, formular, foto, barcode, produkt, ablauf, einlagern, suche, leer, vorlage,
+  uhrzeit, datum, aktualisiert] =
+  ["meldung", "ueberblick", "formular", "foto", "barcode", "produkt", "ablauf", "einlagern", "suche", "leer", "eintrag",
+    "uhrzeit", "datum", "aktualisiert"].map(element);
 
 const relativ = new Intl.RelativeTimeFormat("de", { numeric: "auto" });
+const uhrformat = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-digit" });
+const datumsformat = new Intl.DateTimeFormat("de", { dateStyle: "full" });
+const standformat = new Intl.DateTimeFormat("de", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const BALD_TAGE = 3;
 let bestand = [];
 let letzterBarcode = "";
@@ -94,7 +99,17 @@ function anzeigen() {
 
 async function laden() {
   bestand = await api("GET", "bestand");
+  aktualisiert.textContent = standformat.format(new Date());
   anzeigen();
+}
+
+function uhrStellen() {
+  const jetzt = new Date();
+  uhrzeit.textContent = uhrformat.format(jetzt);
+  const heute = datumsformat.format(jetzt).replace(", ", "\n");
+  if (datum.textContent === heute) return;
+  if (datum.textContent) anzeigen(); // Nach Mitternacht stimmen „heute“ und „morgen“ in der Liste sonst nicht mehr.
+  datum.textContent = heute;
 }
 
 async function barcodeUebernehmen() {
@@ -189,4 +204,6 @@ suche.addEventListener("input", anzeigen);
 document.addEventListener("visibilitychange", mitFehlermeldung(async () => {
   if (!document.hidden) await laden();
 }));
+uhrStellen();
+setInterval(uhrStellen, 1000);
 mitFehlermeldung(laden)();
