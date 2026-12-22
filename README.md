@@ -23,21 +23,24 @@ Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl
 
 ## Bedienen
 
-- **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Name prüfen, Datum eintragen. Den Namen merkt sich die App pro Barcode.
+- **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Name und Kategorie prüfen, Datum eintragen. Beides merkt sich die App pro Barcode.
+- **Wer hat eingelagert:** Beim ersten Mal trägst du bei „Eingelagert von“ deinen Namen ein. Der Browser merkt ihn sich und schickt ihn danach automatisch mit. Es ist keine Anmeldung: Jeder kann auch einen anderen Namen eintragen.
 - **USB-Scanner oder Tippen:** Nummer ins Feld darunter eingeben.
-- **Abfragen:** Die Liste ist nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
+- **Abfragen:** Die Liste ist nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab. Neben der Suche filterst du nach Kategorie.
 - **Inhaltsstoffe:** Der Link beim Produkt öffnet eine Seite mit den Zutaten.
 - **Entnehmen:** entfernt genau ein Exemplar.
 
-## Produktnamen und Inhaltsstoffe
+## Produktnamen, Kategorien und Inhaltsstoffe
 
-Kennt die App einen Barcode noch nicht, fragt der Server bei [Open Food Facts](https://world.openfoodfacts.org) nach dem Namen. Dorthin gehen nur die Barcode-Nummer und deine Internetadresse. Der Name ist ein Vorschlag, den du überschreiben kannst. Gespeichert wird, was beim Einlagern im Feld steht. Ohne Internet oder Treffer tippst du den Namen selbst ein.
+Kennt die App einen Barcode noch nicht, fragt der Server bei [Open Food Facts](https://world.openfoodfacts.org) nach Name und Kategorie. Dorthin gehen nur die Barcode-Nummer und deine Internetadresse. Beides sind Vorschläge, die du ändern kannst. Gespeichert wird, was beim Einlagern im Feld steht. Ohne Internet oder Treffer trägst du beides selbst ein.
+
+Die vielen Kategorien von Open Food Facts fasst die App zu 13 Gruppen zusammen (`KATEGORIEN` in `app.py`). Für Produkte ohne Kategorie fragt der Server bei jedem Start noch einmal nach, alle 10 Sekunden eines.
 
 Die Inhaltsstoffe werden bei jedem Öffnen der Produktseite frisch abgefragt und nicht gespeichert. Freiwillige tragen sie ein, sie können also fehlen, unvollständig oder veraltet sein. **Bei Allergien zählt nur die Packung.**
 
 ## Daten
 
-Alles liegt in `daten/kuehlschrank.db` (SQLite). Zum Sichern den Server kurz stoppen und diese Datei kopieren.
+Alles liegt in `daten/kuehlschrank.db` (SQLite). Datenbanken aus älteren Versionen erweitert die App beim Start von selbst. Zum Sichern den Server kurz stoppen und diese Datei kopieren.
 
 ## Sicherheit
 
