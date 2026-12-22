@@ -1,0 +1,9 @@
+services:
+  kuehlschrank:
+    image: python:3.15-slim
+    command: python app.py
+    working_dir: /app
+    init: true
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    volumes: [".:/app"]

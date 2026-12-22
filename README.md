@@ -1,0 +1,50 @@
+# Kühlschrank
+
+Barcode scannen, Ablaufdatum erfassen, Bestand im Browser abfragen. Läuft auf deinem Server im Heimnetz. Internet braucht nur die Namenssuche.
+
+## Auf dem Server starten
+
+Lade die App auf den Server und starte sie dort auf einem der beiden Wege.
+
+    git clone https://github.com/l1onm4n/kuehlschrank.git
+    cd kuehlschrank
+
+**Mit Docker** (startet nach einem Neustart des Servers von selbst wieder):
+
+    docker compose up -d
+
+**Ohne Docker** (braucht nur Python 3, keine Zusatzpakete):
+
+    python3 app.py
+
+Danach ist die Website im Heimnetz unter `http://<IP-des-Servers>:8080` erreichbar. Falls nicht, blockiert meist die Firewall des Servers Port 8080.
+
+Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl ändern (`"9000:8080"`).
+
+## Bedienen
+
+- **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Name prüfen, Datum eintragen. Den Namen merkt sich die App pro Barcode.
+- **USB-Scanner oder Tippen:** Nummer ins Feld darunter eingeben.
+- **Abfragen:** Die Liste ist nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
+- **Entnehmen:** entfernt genau ein Exemplar.
+
+## Produktnamen
+
+Kennt die App einen Barcode noch nicht, fragt der Server bei [Open Food Facts](https://world.openfoodfacts.org) nach dem Namen. Dorthin gehen nur die Barcode-Nummer und deine Internetadresse. Der Name ist ein Vorschlag, den du überschreiben kannst. Gespeichert wird, was beim Einlagern im Feld steht. Ohne Internet oder Treffer tippst du den Namen selbst ein.
+
+## Daten
+
+Alles liegt in `daten/kuehlschrank.db` (SQLite). Zum Sichern den Server kurz stoppen und diese Datei kopieren.
+
+## Sicherheit
+
+Es gibt keine Anmeldung: Jeder im Heimnetz kann Einträge sehen und ändern. Gib den Port deshalb nicht im Router frei.
+
+## Tests
+
+    python3 -m unittest
+
+## Fremde Bestandteile
+
+- Barcode-Erkennung: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) 3.1.9, MIT und Apache 2.0 (`static/zxing-LIZENZ.txt`)
+- Schrift: [Sofia Sans](https://github.com/lettersoup/Sofia-Sans), SIL Open Font License 1.1 (`static/schrift-LIZENZ.txt`)
