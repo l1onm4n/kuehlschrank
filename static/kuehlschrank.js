@@ -105,24 +105,15 @@ function anzeigen() {
   ueberblick.textContent = `${alle.length} ${alle.length === 1 ? "Produkt" : "Produkte"}`
     + (abgelaufen ? `, davon ${abgelaufen} abgelaufen` : "");
   leer.hidden = treffer.length > 0;
+  const gesucht = suche.value.trim() && ` für „${suche.value.trim()}“`;
   const auswahl = filter.value === "alle" ? "" : ` in „${filter.selectedOptions[0].text}“`;
-  leer.textContent = alle.length ? `Nichts gefunden für „${suche.value.trim()}“${auswahl}.`
+  leer.textContent = alle.length ? `Nichts gefunden${gesucht}${auswahl}.`
     : "Noch nichts eingelagert. Scanne den Barcode deines ersten Produkts.";
-}
-
-// Zur Wahl stehen nur Kategorien, die gerade im Kühlschrank vorkommen.
-function filterFuellen() {
-  const bisher = filter.value;
-  const vorhanden = [...kategorie.options].filter(option => bestand.some(p => p.kategorie === option.value));
-  filter.replaceChildren(filter.options[0], ...vorhanden.map(({ text, value }) => new Option(text, value)));
-  filter.value = bisher;
-  if (filter.selectedIndex < 0) filter.value = "alle";
 }
 
 async function laden() {
   bestand = await api("GET", "bestand");
   aktualisiert.textContent = standformat.format(new Date());
-  filterFuellen();
   anzeigen();
 }
 
@@ -225,6 +216,10 @@ formular.addEventListener("submit", mitFehlermeldung(async ereignis => {
   melden(`Eingelagert: ${daten.name}`);
   await laden();
 }));
+
+// Der Filter bietet dieselben Kategorien an wie das Formular, „Ohne Kategorie“ steht zuletzt.
+const [ohneKategorie, ...gruppen] = kategorie.options;
+filter.append(...[...gruppen, ohneKategorie].map(({ text, value }) => new Option(text, value)));
 
 suche.addEventListener("input", anzeigen);
 filter.addEventListener("change", anzeigen);
