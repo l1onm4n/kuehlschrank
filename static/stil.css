@@ -14,6 +14,26 @@
   --butter: #ffd25e;
   --rot: #b0201a;
   --bernstein: #855000;
+  --akzent: #0b5560;
+  --feld: #fff;
+  /* Hintergründe mit fester Schriftfarbe, in beiden Darstellungen gleich */
+  --dunkel: #12323a;
+  --alarm: #b0201a;
+}
+/* Ältere Browser kennen light-dark() nicht und bleiben hell. */
+@supports (color: light-dark(#000, #fff)) {
+  :root {
+    color-scheme: light dark;
+    --tuer: light-dark(#0b5560, #0a4049);
+    --innenraum: light-dark(#eef5f6, #0f1b1f);
+    --glas: light-dark(#9fcfcb, #2f6163);
+    --glaskante: light-dark(#6ba9a6, #1e4648);
+    --tinte: light-dark(#12323a, #e2edef);
+    --rot: light-dark(#b0201a, #ff9d94);
+    --bernstein: light-dark(#855000, #f2bb58);
+    --akzent: light-dark(#0b5560, #84cdd3);
+    --feld: light-dark(#fff, #1b2d32);
+  }
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -38,7 +58,7 @@ input, select, button, .scannen {
   border-radius: 0.375rem;
   font: inherit;
 }
-input, select { display: block; margin-top: 0.25rem; background: #fff; color: var(--tinte); }
+input, select { display: block; margin-top: 0.25rem; background: var(--feld); color: var(--tinte); }
 button, .scannen { font-weight: 700; cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: progress; }
 
@@ -56,7 +76,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
   margin-top: 1rem;
   padding: 0.75rem 0.875rem;
   border-radius: 0.375rem;
-  background: var(--tinte);
+  background: var(--dunkel);
   font-size: 1rem;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
@@ -68,18 +88,35 @@ button:disabled { opacity: 0.6; cursor: progress; }
 form, .details { display: grid; gap: 1rem; }
 form { margin-top: 1rem; }
 
-.scannen, #einlagern { display: grid; place-items: center; background: var(--butter); color: var(--tinte); }
+.scannen, #einlagern { display: grid; place-items: center; }
+.scannen, #einlagern, .wichtig { background: var(--butter); color: var(--dunkel); }
+#ohne, #vorschlag { border-color: #fff; background: none; color: #fff; }
 .scannen { position: relative; min-height: 3.75rem; font-size: 1.375rem; }
 .scannen input { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 
 /* Produkt und Datum erst zeigen, wenn ein Barcode da ist. */
-form:not(:has(#barcode:valid)) .details { display: none; }
+#formular:not(.ohne, :has(#barcode:valid)) .details { display: none; }
+#formular.ohne label:has(#barcode), #formular.ohne .scannen { display: none; }
+#formular:has(#barcode:valid) #ohne { display: none; }
+.paar { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0.75rem; }
+.paar.ort { grid-template-columns: 1fr 5rem; }
+.paar > label { min-width: 0; }
 form:has(#barcode:valid) .scannen { min-height: 3rem; border-color: #fff; background: none; color: #fff; font-size: inherit; }
 
 /* Der Innenraum: Fächer mit Glasböden */
 main { padding: 1.25rem; }
+.reiter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; margin-bottom: 1.5rem; }
+.reiter a {
+  padding: 0.625rem 0.25rem;
+  border-bottom: 0.25rem solid var(--glas);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.reiter a[aria-current] { border-radius: 0.375rem 0.375rem 0 0; background: var(--tuer); color: #fff; }
+.reiter span { display: block; font-weight: 500; font-variant-numeric: tabular-nums; }
 .suche { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; max-width: 40rem; }
-.suche :is(input, select) { border-color: var(--tuer); }
+.suche :is(input, select), #aufschreiben input, dialog :is(input, select) { border-color: var(--akzent); }
 section, #leer { margin-top: 1.75rem; }
 .abgelaufen :is(h2, .wann) { color: var(--rot); }
 .bald :is(h2, .wann) { color: var(--bernstein); }
@@ -98,16 +135,38 @@ section li {
 }
 li h3, .wann { align-self: end; }
 .wann { font-size: 1.25rem; font-weight: 700; text-align: right; }
-.daten { font-variant-numeric: tabular-nums; }
-.daten span { white-space: nowrap; }
+.daten { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .daten :is(time, .herkunft) { display: block; }
-li a { grid-area: 3 / 1; justify-self: start; padding: 0.5625rem 0; }
-li button { grid-area: 2 / 2 / span 2; width: auto; min-height: 2.75rem; border-color: var(--tuer); background: none; color: var(--tuer); }
-li button:hover { background: var(--tuer); color: #fff; }
+.reserviert { color: var(--bernstein); font-weight: 700; }
+.daten .reserviert { display: block; }
+.mehr { grid-area: 3 / 1; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.mehr a { padding: 0.5625rem 0; }
+.mehr button { width: auto; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--akzent); font-weight: inherit; text-decoration: underline; }
+section .entnehmen { grid-area: 2 / 2 / span 2; }
+section .entnehmen, .zeilen button, #aufschreiben button, dialog button:not(.wichtig) { width: auto; min-height: 2.75rem; border-color: var(--akzent); background: none; color: var(--akzent); }
+:is(section .entnehmen, .zeilen button, #aufschreiben button, dialog button:not(.wichtig)):hover { background: var(--tuer); color: #fff; }
 
-a { color: var(--tuer); }
+/* Einkaufsliste und Verlauf */
+#aufschreiben { grid-template-columns: 1fr auto; align-items: end; max-width: 40rem; }
+#aufschreiben button { min-height: 3rem; }
+.zeilen { max-width: 40rem; margin-top: 1rem; padding: 0; list-style: none; }
+.zeilen li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--glas); overflow-wrap: anywhere; }
+.zeilen small { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; opacity: 0.8; }
+
+dialog { width: min(26rem, calc(100% - 2rem)); margin: auto; padding: 1.5rem; border: 0; border-radius: 0.5rem; background: var(--innenraum); color: var(--tinte); }
+dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+dialog form { margin: 0; }
+dialog h2 { overflow-wrap: anywhere; }
+dialog .reserviert:empty { display: none; }
+fieldset { display: grid; gap: 1rem; min-width: 0; padding: 0.75rem 1rem 1rem; border: 1px solid var(--glaskante); border-radius: 0.375rem; }
+legend { padding: 0 0.375rem; font-weight: 700; }
+#mindest-hilfe { margin-top: -0.625rem; font-size: 1rem; }
+
+a { color: var(--akzent); }
 .tuer a { display: inline-block; padding: 0.625rem 0; color: #fff; }
-footer { display: flex; gap: 1.5rem; padding: 0.5rem 1.25rem 1.25rem; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; padding: 0.5rem 1.25rem 1.25rem; }
+footer label { display: flex; align-items: center; gap: 0.5rem; }
+footer select { width: auto; min-height: 2.75rem; margin: 0; border-color: var(--akzent); }
 footer a { padding: 0.625rem 0; }
 
 /* Produktseite, Impressum und Datenschutz */
@@ -115,19 +174,22 @@ footer a { padding: 0.625rem 0; }
 .textseite h2 { margin-top: 2rem; }
 .textseite :is(p, ul, address) { margin-top: 0.5rem; }
 .textseite ul { padding-left: 1.25rem; }
-.textseite .hinweis { margin: 1.25rem 0; padding: 0.875rem 1rem; border: 2px solid var(--tuer); border-radius: 0.375rem; background: #fff; }
+.textseite .hinweis { margin: 1.25rem 0; padding: 0.875rem 1rem; border: 2px solid var(--akzent); border-radius: 0.375rem; background: var(--feld); }
 .textseite > :first-child { margin-top: 0; }
 address { font-style: normal; }
-mark { padding: 0 0.25rem; background: var(--butter); color: inherit; }
+mark { padding: 0 0.25rem; background: var(--butter); color: var(--dunkel); }
 
-#meldung { position: fixed; inset: 0 0 auto; z-index: 1; background: var(--tinte); color: #fff; font-weight: 600; }
+#meldung { position: fixed; inset: 0 0 auto; z-index: 1; background: var(--dunkel); color: #fff; font-weight: 600; }
 #meldung:not(:empty) { padding: 0.75rem 1.25rem; }
-#meldung.fehler { background: var(--rot); }
+#meldung.fehler { background: var(--alarm); }
 
 @media (min-width: 56rem) {
   body { display: grid; grid-template: 1fr auto / 22rem 1fr; min-height: 100vh; }
   /* Feste Plätze, damit von Browser-Erweiterungen eingefügte Elemente nichts verschieben. */
   .tuer { grid-area: 1 / 1 / 3; padding: 2.5rem 2rem; }
+  .reiter { display: flex; }
+  .reiter a { padding: 0.625rem 1rem; }
+  .reiter span { display: inline; }
   footer { grid-area: 2 / 2; padding: 0 2.5rem 1.5rem; }
   .tuer form { position: sticky; top: 4rem; margin-top: 2rem; }
   main { grid-area: 1 / 2; max-width: 72rem; padding: 2.5rem; }

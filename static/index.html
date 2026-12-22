@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' width='10' height='16' rx='2' fill='%230b5560'/%3E%3Cpath d='M3 6h10M5 3v2M5 8v3' stroke='%23ffd25e'/%3E%3C/svg%3E">
 <link rel="preload" href="schrift.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="stil.css">
+<script src="darstellung.js"></script>
 <script src="zxing_reader.js" defer></script>
 <script src="kuehlschrank.js" defer></script>
 </head>
@@ -26,14 +27,14 @@
     <label>oder Nummer eintippen
       <input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" title="8 bis 14 Ziffern" required autocomplete="off">
     </label>
+    <button type="button" id="ohne">Ohne Barcode eintragen</button>
     <div class="details">
       <label>Produkt <input id="produkt" name="name" maxlength="100" required autocomplete="off"></label>
+      <datalist id="bekannte"></datalist>
       <label>Kategorie <select id="kategorie" name="kategorie">
         <option value="">Ohne Kategorie</option>
         <option>Getränke</option>
         <option>Milchprodukte &amp; Eier</option>
-        <option>Fleisch &amp; Wurst</option>
-        <option>Fisch</option>
         <option>Obst &amp; Gemüse</option>
         <option>Brot &amp; Gebäck</option>
         <option>Nudeln &amp; Getreide</option>
@@ -44,36 +45,110 @@
         <option>Tiefgekühltes</option>
         <option>Sonstiges</option>
       </select></label>
+      <div class="paar ort">
+        <label>Ort <select id="ort" name="ort">
+          <option>Kühlschrank</option>
+          <option>Gefrierfach</option>
+          <option>Vorratsschrank</option>
+        </select></label>
+        <label>Anzahl <input name="anzahl" type="number" min="1" max="50" value="1" required></label>
+      </div>
       <label>Haltbar bis <input id="ablauf" name="ablauf" type="date" min="2000-01-01" max="2099-12-31" required></label>
-      <label>Eingelagert von <input id="person" name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>
+      <button type="button" id="vorschlag" hidden></button>
+      <div class="paar">
+        <label>Eingelagert von <input id="person" name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>
+        <label>Reserviert für <input name="reserviert" maxlength="50" autocomplete="off" placeholder="niemand"></label>
+      </div>
       <button id="einlagern">Einlagern</button>
     </div>
   </form>
 </header>
 
 <main>
-  <div class="suche">
-    <label>Suchen <input id="suche" type="search" placeholder="Name oder Barcode"></label>
-    <label>Kategorie <select id="filter"><option value="alle">Alle Kategorien</option></select></label>
+  <nav class="reiter" aria-label="Bereiche">
+    <a href="#alles" data-ansicht="vorrat">Alles <span></span></a>
+    <a href="#kuehlschrank" data-ansicht="vorrat" data-ort="Kühlschrank">Kühlschrank <span></span></a>
+    <a href="#gefrierfach" data-ansicht="vorrat" data-ort="Gefrierfach">Gefrierfach <span></span></a>
+    <a href="#vorratsschrank" data-ansicht="vorrat" data-ort="Vorratsschrank">Vorratsschrank <span></span></a>
+    <a href="#einkaufsliste" data-ansicht="einkauf">Einkaufsliste <span></span></a>
+    <a href="#verlauf" data-ansicht="verlauf">Verlauf</a>
+  </nav>
+
+  <div id="ansicht-vorrat">
+    <div class="suche">
+      <label>Suchen <input id="suche" type="search" placeholder="Name oder Barcode"></label>
+      <label>Kategorie <select id="filter"><option value="alle">Alle Kategorien</option></select></label>
+    </div>
+    <section class="abgelaufen" hidden><h2>Abgelaufen</h2><ul></ul></section>
+    <section class="bald" hidden><h2>Bald essen</h2><ul></ul></section>
+    <section class="frisch" hidden><h2>Hält noch</h2><ul></ul></section>
+    <p id="leer" hidden></p>
   </div>
-  <section class="abgelaufen" hidden><h2>Abgelaufen</h2><ul></ul></section>
-  <section class="bald" hidden><h2>Bald essen</h2><ul></ul></section>
-  <section class="frisch" hidden><h2>Hält noch</h2><ul></ul></section>
-  <p id="leer" hidden></p>
+
+  <div id="ansicht-einkauf" hidden>
+    <h2>Einkaufsliste</h2>
+    <form id="aufschreiben">
+      <label>Was fehlt? <input name="name" maxlength="100" required autocomplete="off"></label>
+      <button>Aufschreiben</button>
+    </form>
+    <ul id="einkauf" class="zeilen"></ul>
+    <p id="einkauf-leer" hidden>Die Einkaufsliste ist leer. Beim Entnehmen kannst du Produkte direkt hierher setzen.</p>
+  </div>
+
+  <div id="ansicht-verlauf" hidden>
+    <h2>Verlauf</h2>
+    <ul id="verlauf" class="zeilen"></ul>
+    <p id="verlauf-leer" hidden>Noch nichts passiert. Hier steht bald, wer was eingelagert und entnommen hat.</p>
+  </div>
 </main>
 
 <footer>
   <a href="impressum.html">Impressum</a>
   <a href="datenschutz.html">Datenschutz</a>
+  <label>Darstellung <select id="darstellung">
+    <option value="">Wie das Gerät</option>
+    <option value="light">Hell</option>
+    <option value="dark">Dunkel</option>
+  </select></label>
 </footer>
+
+<dialog id="entnehmen" aria-labelledby="entnehmen-titel">
+  <form method="dialog">
+    <h2 id="entnehmen-titel"></h2>
+    <p class="reserviert"></p>
+    <label>Entnommen von <input name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>
+    <button value="entnehmen" class="wichtig">Entnehmen</button>
+    <button value="einkaufen">Entnehmen und auf die Einkaufsliste</button>
+    <button value="" formnovalidate>Abbrechen</button>
+  </form>
+</dialog>
+
+<dialog id="aendern" aria-labelledby="aendern-titel">
+  <form method="dialog">
+    <h2 id="aendern-titel">Ändern</h2>
+    <label class="stueck">Für wie viele Stück? <input name="anzahl" type="number" min="1" required></label>
+    <label>Haltbar bis <input name="ablauf" type="date" min="2000-01-01" max="2099-12-31" required></label>
+    <label>Ort <select name="ort"></select></label>
+    <label>Reserviert für <input name="reserviert" maxlength="50" autocomplete="off" placeholder="niemand"></label>
+    <fieldset>
+      <legend>Gilt für alle Exemplare</legend>
+      <label>Produkt <input name="name" maxlength="100" required autocomplete="off"></label>
+      <label>Kategorie <select name="kategorie"></select></label>
+      <label>Mindestbestand <input name="mindestbestand" type="number" min="0" max="50" required aria-describedby="mindest-hilfe"></label>
+      <p id="mindest-hilfe">Ist weniger da, kommt das Produkt von selbst auf die Einkaufsliste. 0 schaltet das aus.</p>
+    </fieldset>
+    <button value="speichern" class="wichtig">Speichern</button>
+    <button value="" formnovalidate>Abbrechen</button>
+  </form>
+</dialog>
 
 <template id="eintrag">
   <li>
     <h3></h3>
     <p class="wann"></p>
-    <p class="daten"><time></time> <span></span> <span class="herkunft"></span></p>
-    <a>Inhaltsstoffe</a>
-    <button type="button">Entnehmen</button>
+    <p class="daten"><time></time> <span></span> <span class="herkunft"></span> <strong class="reserviert"></strong></p>
+    <div class="mehr"><button type="button" class="aendern">Ändern</button> <a>Inhaltsstoffe</a></div>
+    <button type="button" class="entnehmen">Entnehmen</button>
   </li>
 </template>
 </body>

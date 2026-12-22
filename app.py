@@ -5,12 +5,14 @@ import sqlite3
 import sys
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date
 from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from statistics import median
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 ORDNER = Path(__file__).resolve().parent
 OPEN_FOOD_FACTS = "https://world.openfoodfacts.org/api/v2/product/"
@@ -21,14 +23,38 @@ CREATE TABLE IF NOT EXISTS bestand (
     barcode TEXT NOT NULL REFERENCES produkte,
     ablauf TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS einkauf (
+    id INTEGER PRIMARY KEY,
+    barcode TEXT UNIQUE REFERENCES produkte,
+    name TEXT NOT NULL,
+    person TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verlauf (
+    id INTEGER PRIMARY KEY,
+    zeit TEXT NOT NULL,
+    art TEXT NOT NULL,
+    barcode TEXT NOT NULL REFERENCES produkte,
+    anzahl INTEGER NOT NULL,
+    person TEXT NOT NULL,
+    ort TEXT NOT NULL,
+    ablauf TEXT NOT NULL
+);
 """
+# Datenbanken aus älteren Versionen haben diese Spalten noch nicht.
+NEUE_SPALTEN = (
+    ("produkte", "kategorie", "TEXT"),
+    ("produkte", "mindestbestand", "INTEGER NOT NULL DEFAULT 0"),
+    ("bestand", "person", "TEXT NOT NULL DEFAULT ''"),
+    ("bestand", "ort", "TEXT NOT NULL DEFAULT 'Kühlschrank'"),
+    ("bestand", "reserviert", "TEXT NOT NULL DEFAULT ''"),
+)
+ORTE = ("Kühlschrank", "Gefrierfach", "Vorratsschrank")
 # Oberbegriffe bei Open Food Facts je Kategorie. Die erste passende zählt: Tiefkühlpizza ist Tiefgekühltes.
+# Der Haushalt isst vegetarisch: Für Fleisch und Fisch gibt es keine Kategorie, sie wären „Sonstiges“.
 KATEGORIEN = {
     "Tiefgekühltes": ("en:frozen-foods",),
     "Pflanzliche Alternativen": ("en:meat-alternatives", "en:dairy-substitutes"),
     "Fertiggerichte": ("en:meals", "en:pizzas-pies-and-quiches", "en:sandwiches"),
-    "Fisch": ("en:seafood",),
-    "Fleisch & Wurst": ("en:meats-and-their-products",),
     "Milchprodukte & Eier": ("en:dairies", "en:eggs-and-their-products"),
     "Getränke": ("en:beverages", "en:beverages-and-beverages-preparations"),
     "Brot & Gebäck": ("en:breads", "en:viennoiseries"),
@@ -79,26 +105,68 @@ def inhaltsstoffe(produkt):
     return (produkt.get("ingredients_text_de") or produkt.get("ingredients_text", "")).replace("_", "")
 
 
-def eintrag_pruefen(daten):
-    """Gibt (barcode, name, ablauf, kategorie, person) zurück oder wirft ValueError mit einer Meldung für die Website."""
-    if not isinstance(daten, dict):
-        raise ValueError("Die Anfrage ist unvollständig.")
-    barcode, name, ablauf, kategorie, person = (
-        daten.get(feld) for feld in ("barcode", "name", "ablauf", "kategorie", "person"))
-    if not isinstance(barcode, str) or not re.fullmatch("[0-9]{8,14}", barcode):
-        raise ValueError("Der Barcode muss aus 8 bis 14 Ziffern bestehen.")
-    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
-        raise ValueError("Der Produktname muss 1 bis 100 Zeichen lang sein.")
+def text_pruefen(daten, feld, laenge, meldung, leer=False):
+    wert = daten.get(feld)
+    if not isinstance(wert, str) or not (leer or wert.strip()) or len(wert.strip()) > laenge:
+        raise ValueError(meldung)
+    return wert.strip()
+
+
+def zahl_pruefen(wert, kleinste, groesste, meldung):
+    if type(wert) is not int or not kleinste <= wert <= groesste:
+        raise ValueError(meldung)
+    return wert
+
+
+def person_pruefen(daten, feld):
+    return text_pruefen(daten, "person", 50, f"Bei „{feld}“ fehlt ein Name mit 1 bis 50 Zeichen. "
+                                             "Siehst du das Feld nicht, lade die Seite neu.")
+
+
+def angaben_pruefen(daten):
+    """Gibt (name, kategorie, ablauf, ort, reserviert) zurück oder wirft ValueError mit einer Meldung für die Website."""
+    name = text_pruefen(daten, "name", 100, "Der Produktname muss 1 bis 100 Zeichen lang sein.")
     try:
-        ablauf = date.fromisoformat(ablauf).isoformat()
+        ablauf = date.fromisoformat(daten.get("ablauf")).isoformat()
     except (TypeError, ValueError):
         raise ValueError("Das Ablaufdatum ist ungültig.") from None
-    if not isinstance(person, str) or not 1 <= len(person.strip()) <= 50:
-        raise ValueError("Bei „Eingelagert von“ fehlt ein Name mit 1 bis 50 Zeichen. "
-                         "Siehst du das Feld nicht, lade die Seite neu.")
+    kategorie, ort = daten.get("kategorie"), daten.get("ort")
     if kategorie not in ("", *KATEGORIEN):
         raise ValueError("Diese Kategorie gibt es nicht. Lade die Seite neu.")
-    return barcode, name.strip(), ablauf, kategorie, person.strip()
+    if ort not in ORTE:
+        raise ValueError("Diesen Ort gibt es nicht. Lade die Seite neu.")
+    reserviert = text_pruefen(daten, "reserviert", 50, "„Reserviert für“ darf höchstens 50 Zeichen lang sein.", leer=True)
+    return name, kategorie, ablauf, ort, reserviert
+
+
+@contextmanager
+def datenbank(pfad):
+    """Eine Verbindung für eine Transaktion: Bei einem Fehler bleibt alles, wie es war."""
+    with closing(sqlite3.connect(pfad)) as db, db:
+        db.row_factory = sqlite3.Row
+        yield db
+
+
+def protokollieren(db, art, barcode, anzahl, person, ort, ablauf):
+    db.execute("INSERT INTO verlauf (zeit, art, barcode, anzahl, person, ort, ablauf) "
+               "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)",
+               (art, barcode, anzahl, person, ort, ablauf))
+    db.execute("DELETE FROM verlauf WHERE zeit < date('now', '-1 year')")  # so steht es in der Datenschutzerklärung
+
+
+def gewohnheit(db, barcode):
+    """Wo das Produkt zuletzt lag und wie viele Tage es dort bisher hielt."""
+    zeilen = db.execute("SELECT ort, julianday(ablauf) - julianday(date(zeit)) AS tage FROM verlauf "
+                        "WHERE barcode = ? AND art = 'eingelagert' ORDER BY id DESC LIMIT 5", (barcode,)).fetchall()
+    tage = [zeile["tage"] for zeile in zeilen if zeile["ort"] == zeilen[0]["ort"] and zeile["tage"] > 0]
+    return {"ort": zeilen[0]["ort"] if zeilen else "", "tage": round(median(tage)) if tage else None}
+
+
+def nachbestellen(db, barcode):
+    """Setzt das Produkt auf die Einkaufsliste, wenn weniger als der Mindestbestand da ist."""
+    db.execute("INSERT OR IGNORE INTO einkauf (barcode, name, person) SELECT barcode, name, '' FROM produkte "
+               "WHERE barcode = ? AND mindestbestand > (SELECT COUNT(*) FROM bestand WHERE barcode = produkte.barcode)",
+               (barcode,))
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -124,41 +192,57 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(inhalt)
 
-    def sql(self, *befehle):
-        """Führt alle Befehle in einer Transaktion aus und gibt den letzten Cursor-Inhalt und die Trefferzahl zurück."""
-        with closing(sqlite3.connect(self.server.db)) as db, db:
-            for befehl, werte in befehle:
-                cursor = db.execute(befehl, werte)
-            return cursor.fetchall(), cursor.rowcount
+    def abfragen(self, sql):
+        with datenbank(self.server.db) as db:
+            zeilen = [dict(zeile) for zeile in db.execute(sql)]
+        self.antworten(200, zeilen)
 
     def eigene_angaben(self, barcode):
-        zeilen, _ = self.sql(("SELECT name, COALESCE(kategorie, '') FROM produkte WHERE barcode = ?", (barcode,)))
-        return zeilen[0] if zeilen else ("", "")
+        with datenbank(self.server.db) as db:
+            zeile = db.execute("SELECT name, COALESCE(kategorie, '') AS kategorie FROM produkte WHERE barcode = ?",
+                               (barcode,)).fetchone()
+            return {**(dict(zeile) if zeile else {"name": "", "kategorie": ""}), **gewohnheit(db, barcode)}
 
     def do_GET(self):
         if self.path == "/api/bestand":
-            zeilen, _ = self.sql(("SELECT id, barcode, name, ablauf, COALESCE(kategorie, ''), person "
-                                  "FROM bestand JOIN produkte USING (barcode) ORDER BY ablauf, name", ()))
-            felder = ("id", "barcode", "name", "ablauf", "kategorie", "person")
-            self.antworten(200, [dict(zip(felder, zeile)) for zeile in zeilen])
+            self.abfragen("SELECT id, barcode, name, ablauf, COALESCE(kategorie, '') AS kategorie, person, ort, reserviert, "
+                          "mindestbestand FROM bestand JOIN produkte USING (barcode) ORDER BY ablauf, name, id")
+        elif self.path == "/api/einkauf":
+            self.abfragen("SELECT id, barcode, COALESCE(produkte.name, einkauf.name) AS name, person "
+                          "FROM einkauf LEFT JOIN produkte USING (barcode) ORDER BY id")
+        elif self.path == "/api/verlauf":
+            self.abfragen("SELECT zeit, art, name, anzahl, person, ort FROM verlauf JOIN produkte USING (barcode) "
+                          "ORDER BY id DESC LIMIT 200")
+        elif self.path == "/api/ohne-barcode":
+            with datenbank(self.server.db) as db:
+                produkte = [{**dict(zeile), **gewohnheit(db, zeile["barcode"])} for zeile in db.execute(
+                    "SELECT barcode, name, COALESCE(kategorie, '') AS kategorie FROM produkte "
+                    "WHERE barcode LIKE 'ohne:%' ORDER BY name COLLATE NOCASE").fetchall()]
+            self.antworten(200, produkte)
         elif treffer := re.fullmatch("/api/produkte/([0-9]{8,14})", self.path):
-            name, kategorie = self.eigene_angaben(treffer[1])
-            if not name:
+            angaben = self.eigene_angaben(treffer[1])
+            if not angaben["name"]:
                 produkt = open_food_facts(treffer[1]) or {}
-                name, kategorie = produktname(produkt), kategorie_bestimmen(produkt)
-            self.antworten(200, {"name": name, "kategorie": kategorie})
+                angaben.update(name=produktname(produkt), kategorie=kategorie_bestimmen(produkt))
+            self.antworten(200, angaben)
         elif treffer := re.fullmatch("/api/inhaltsstoffe/([0-9]{8,14})", self.path):
             produkt = open_food_facts(treffer[1])
             if produkt is None:
                 return self.antworten(502, {"fehler": "Open Food Facts antwortet gerade nicht. Prüfe, ob der Server "
                                                       "Internet hat, oder versuche es später noch einmal."})
-            self.antworten(200, {"name": self.eigene_angaben(treffer[1])[0] or produktname(produkt),
+            self.antworten(200, {"name": self.eigene_angaben(treffer[1])["name"] or produktname(produkt),
                                  "inhaltsstoffe": inhaltsstoffe(produkt)})
         else:
             super().do_GET()
 
     def do_POST(self):
-        if self.path != "/api/bestand":
+        self.ausfuehren({"/api/bestand": self.einlagern, "/api/entnehmen": self.entnehmen, "/api/einkauf": self.aufschreiben})
+
+    def do_PUT(self):
+        self.ausfuehren({"/api/bestand": self.aendern})
+
+    def ausfuehren(self, aktionen):
+        if self.path not in aktionen:
             return self.antworten(404, {"fehler": "Diese Adresse gibt es nicht."})
         try:
             # Nur JSON annehmen: So können fremde Websites im Browser hier nichts eintragen.
@@ -167,19 +251,90 @@ class Handler(SimpleHTTPRequestHandler):
             laenge = int(self.headers.get("Content-Length", 0))
             if not 0 < laenge <= 10_000:
                 raise ValueError("Die Anfrage ist leer oder zu groß.")
-            barcode, name, ablauf, kategorie, person = eintrag_pruefen(json.loads(self.rfile.read(laenge)))
+            daten = json.loads(self.rfile.read(laenge))
+            if not isinstance(daten, dict):
+                raise ValueError("Die Anfrage ist unvollständig.")
+            antwort = aktionen[self.path](daten)
         except ValueError as fehler:
             return self.antworten(400, {"fehler": str(fehler)})
-        # Ohne Kategorie bleibt die bisherige stehen.
-        self.sql(("INSERT INTO produkte (barcode, name, kategorie) VALUES (?, ?, ?) ON CONFLICT (barcode) DO UPDATE "
-                  "SET name = excluded.name, kategorie = COALESCE(excluded.kategorie, kategorie)",
-                  (barcode, name, kategorie or None)),
-                 ("INSERT INTO bestand (barcode, ablauf, person) VALUES (?, ?, ?)", (barcode, ablauf, person)))
-        self.antworten(201, {})
+        self.antworten(*antwort)
+
+    def einlagern(self, daten):
+        barcode = daten.get("barcode", "")
+        if not isinstance(barcode, str) or not re.fullmatch("([0-9]{8,14})?", barcode):
+            raise ValueError("Der Barcode muss aus 8 bis 14 Ziffern bestehen.")
+        name, kategorie, ablauf, ort, reserviert = angaben_pruefen(daten)
+        person = person_pruefen(daten, "Eingelagert von")
+        anzahl = zahl_pruefen(daten.get("anzahl"), 1, 50, "Die Anzahl muss zwischen 1 und 50 liegen.")
+        with datenbank(self.server.db) as db:
+            if not barcode:
+                bekannt = db.execute("SELECT barcode FROM produkte WHERE barcode LIKE 'ohne:%' AND name = ? COLLATE NOCASE",
+                                     (name,)).fetchone()
+                barcode = bekannt["barcode"] if bekannt else f"ohne:{uuid4().hex}"
+            # Ohne Kategorie bleibt die bisherige stehen.
+            db.execute("INSERT INTO produkte (barcode, name, kategorie) VALUES (?, ?, ?) ON CONFLICT (barcode) DO UPDATE "
+                       "SET name = excluded.name, kategorie = COALESCE(excluded.kategorie, kategorie)",
+                       (barcode, name, kategorie or None))
+            db.executemany("INSERT INTO bestand (barcode, ablauf, person, ort, reserviert) VALUES (?, ?, ?, ?, ?)",
+                           [(barcode, ablauf, person, ort, reserviert)] * anzahl)
+            protokollieren(db, "eingelagert", barcode, anzahl, person, ort, ablauf)
+            db.execute("DELETE FROM einkauf WHERE barcode = ?", (barcode,))
+            nachbestellen(db, barcode)
+        return 201, {}
+
+    def aendern(self, daten):
+        """Ablauf, Ort und Reservierung gelten für die Exemplare in ids, der Rest für das ganze Produkt."""
+        name, kategorie, ablauf, ort, reserviert = angaben_pruefen(daten)
+        mindestbestand = zahl_pruefen(daten.get("mindestbestand"), 0, 50, "Der Mindestbestand muss zwischen 0 und 50 liegen.")
+        ids = daten.get("ids")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 500:
+            raise ValueError("Es fehlt, welche Einträge geändert werden sollen.")
+        for id in ids:
+            zahl_pruefen(id, 1, 2 ** 63 - 1, "Diesen Eintrag gibt es nicht.")
+        auswahl = f"id IN ({', '.join('?' * len(ids))})"
+        with datenbank(self.server.db) as db:
+            bisher = db.execute(f"SELECT barcode, ablauf FROM bestand WHERE {auswahl}", ids).fetchone()
+            if not bisher:
+                return 404, {"fehler": "Dieser Eintrag ist nicht mehr vorhanden."}
+            barcode = bisher["barcode"]
+            db.execute(f"UPDATE bestand SET ablauf = ?, ort = ?, reserviert = ? WHERE barcode = ? AND {auswahl}",
+                       (ablauf, ort, reserviert, barcode, *ids))
+            db.execute("UPDATE produkte SET name = ?, kategorie = ?, mindestbestand = ? WHERE barcode = ?",
+                       (name, kategorie or None, mindestbestand, barcode))
+            # Sonst schlägt die App beim nächsten Mal das falsche Datum wieder vor.
+            db.execute("UPDATE verlauf SET ablauf = ? WHERE barcode = ? AND ablauf = ?", (ablauf, barcode, bisher["ablauf"]))
+            db.execute("DELETE FROM einkauf WHERE barcode = ? AND person = ''", (barcode,))
+            nachbestellen(db, barcode)
+        return 200, {}
+
+    def entnehmen(self, daten):
+        id = zahl_pruefen(daten.get("id"), 1, 2 ** 63 - 1, "Diesen Eintrag gibt es nicht.")
+        person = person_pruefen(daten, "Entnommen von")
+        with datenbank(self.server.db) as db:
+            eintrag = db.execute("SELECT barcode, ort, ablauf FROM bestand WHERE id = ?", (id,)).fetchone()
+            if not eintrag or not db.execute("DELETE FROM bestand WHERE id = ?", (id,)).rowcount:
+                return 404, {"fehler": "Dieser Eintrag ist nicht mehr vorhanden."}
+            barcode = eintrag["barcode"]
+            protokollieren(db, "entnommen", barcode, 1, person, eintrag["ort"], eintrag["ablauf"])
+            if daten.get("einkaufen") is True:
+                db.execute("INSERT OR IGNORE INTO einkauf (barcode, name, person) SELECT barcode, name, ? FROM produkte "
+                           "WHERE barcode = ?", (person, barcode))
+            nachbestellen(db, barcode)
+            gelistet = db.execute("SELECT 1 FROM einkauf WHERE barcode = ?", (barcode,)).fetchone()
+        return 200, {"einkaufsliste": bool(gelistet)}
+
+    def aufschreiben(self, daten):
+        name = text_pruefen(daten, "name", 100, "Der Produktname muss 1 bis 100 Zeichen lang sein.")
+        person = text_pruefen(daten, "person", 50, "Der Name darf höchstens 50 Zeichen lang sein.", leer=True)
+        with datenbank(self.server.db) as db:
+            db.execute("INSERT INTO einkauf (name, person) VALUES (?, ?)", (name, person))
+        return 201, {}
 
     def do_DELETE(self):
-        treffer = re.fullmatch("/api/bestand/([0-9]{1,18})", self.path)
-        if treffer and self.sql(("DELETE FROM bestand WHERE id = ?", treffer.groups()))[1]:
+        treffer = re.fullmatch("/api/einkauf/([0-9]{1,18})", self.path)
+        with datenbank(self.server.db) as db:
+            geloescht = treffer and db.execute("DELETE FROM einkauf WHERE id = ?", treffer.groups()).rowcount
+        if geloescht:
             self.send_response(204)
             self.end_headers()
         else:
@@ -188,11 +343,12 @@ class Handler(SimpleHTTPRequestHandler):
 
 def kategorien_nachtragen(db, pause=10):
     """Sucht Kategorien für Produkte ohne Kategorie, zum Beispiel aus älteren Versionen der App."""
-    with closing(sqlite3.connect(db)) as verbindung:
-        barcodes = verbindung.execute("SELECT barcode FROM produkte WHERE kategorie IS NULL").fetchall()
+    with datenbank(db) as verbindung:
+        barcodes = verbindung.execute("SELECT barcode FROM produkte "
+                                      "WHERE kategorie IS NULL AND barcode NOT LIKE 'ohne:%'").fetchall()
     for (barcode,) in barcodes:
         if kategorie := kategorie_bestimmen(open_food_facts(barcode) or {}):
-            with closing(sqlite3.connect(db)) as verbindung, verbindung:
+            with datenbank(db) as verbindung:
                 verbindung.execute("UPDATE produkte SET kategorie = ? WHERE barcode = ? AND kategorie IS NULL",
                                    (kategorie, barcode))
         time.sleep(pause)  # Open Food Facts sperrt bei zu vielen Anfragen pro Minute
@@ -200,12 +356,14 @@ def kategorien_nachtragen(db, pause=10):
 
 def server_erstellen(db, port, adresse=""):
     db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db)) as verbindung:
+    with datenbank(db) as verbindung:
         verbindung.executescript(SCHEMA)
-        # Datenbanken aus älteren Versionen haben diese Spalten noch nicht.
-        for tabelle, spalte, typ in (("produkte", "kategorie", "TEXT"), ("bestand", "person", "TEXT NOT NULL DEFAULT ''")):
-            if spalte not in [zeile[1] for zeile in verbindung.execute(f"PRAGMA table_info({tabelle})")]:
+        for tabelle, spalte, typ in NEUE_SPALTEN:
+            if spalte not in [zeile["name"] for zeile in verbindung.execute(f"PRAGMA table_info({tabelle})")]:
                 verbindung.execute(f"ALTER TABLE {tabelle} ADD COLUMN {spalte} {typ}")
+        # Kategorien, die es nicht mehr gibt, bestimmt kategorien_nachtragen neu.
+        verbindung.execute(f"UPDATE produkte SET kategorie = NULL WHERE kategorie NOT IN ({', '.join('?' * len(KATEGORIEN))})",
+                           tuple(KATEGORIEN))
     server = ThreadingHTTPServer((adresse, port), Handler)
     server.db = db
     return server
