@@ -16,6 +16,11 @@
 <header class="tuer">
   <h1>Kühlschrank</h1>
   <p id="ueberblick"></p>
+  <div class="anzeige">
+    <time id="uhrzeit"></time>
+    <span id="datum"></span>
+    <p>Zuletzt aktualisiert: <span id="aktualisiert">noch nie</span></p>
+  </div>
   <form id="formular">
     <label class="scannen"><input id="foto" type="file" accept="image/*" capture="environment">Barcode scannen</label>
     <label>oder Nummer eintippen
@@ -36,6 +41,11 @@
   <section class="frisch" hidden><h2>Hält noch</h2><ul></ul></section>
   <p id="leer" hidden></p>
 </main>
+
+<footer>
+  <a href="impressum.html">Impressum</a>
+  <a href="datenschutz.html">Datenschutz</a>
+</footer>
 
 <template id="eintrag">
   <li>

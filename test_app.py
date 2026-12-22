@@ -1,4 +1,6 @@
 """Tests: python -m unittest"""
+import contextlib
+import io
 import json
 import tempfile
 import threading
@@ -136,6 +138,22 @@ class ServerTest(unittest.TestCase):
         self.assertIn("<title>Kühlschrank</title>", seite.decode())
         for pfad in ("/app.py", "/../app.py", "/daten/kuehlschrank.db"):
             self.assertEqual(self.anfrage("GET", pfad)[0], 404)
+
+    def test_impressum_und_datenschutz_sind_von_jeder_seite_erreichbar(self):
+        for pfad in ("/", "/impressum.html", "/datenschutz.html"):
+            with self.subTest(pfad=pfad):
+                status, seite = self.anfrage("GET", pfad)
+                self.assertEqual(status, 200)
+                self.assertIn(b'href="impressum.html"', seite)
+                self.assertIn(b'href="datenschutz.html"', seite)
+
+    def test_protokoll_enthaelt_keine_ip_adresse(self):
+        # Die Datenschutzerklärung sagt das zu.
+        with contextlib.redirect_stderr(io.StringIO()) as protokoll:
+            self.anfrage("GET", "/")
+            self.anfrage("GET", "/gibt-es-nicht")
+        self.assertIn("GET /gibt-es-nicht", protokoll.getvalue())
+        self.assertNotIn("127.0.0.1", protokoll.getvalue())
 
 
 if __name__ == "__main__":

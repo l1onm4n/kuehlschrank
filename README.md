@@ -40,6 +40,14 @@ Alles liegt in `daten/kuehlschrank.db` (SQLite). Zum Sichern den Server kurz sto
 
 Es gibt keine Anmeldung: Jeder im Heimnetz kann Einträge sehen und ändern. Gib den Port deshalb nicht im Router frei.
 
+## Veröffentlichen (nur als Übung)
+
+`static/impressum.html` und `static/datenschutz.html` enthalten alle üblichen Pflichtangaben, die persönlichen Angaben sind Platzhalter in `<mark>`. Vor einer echten Veröffentlichung im Internet fehlen noch:
+
+- echte Angaben statt der Platzhalter, am besten rechtlich geprüft
+- eine Anmeldung, sonst kann jeder Einträge ändern und löschen
+- HTTPS, zum Beispiel über einen Reverse Proxy
+
 ## Tests
 
     python3 -m unittest
