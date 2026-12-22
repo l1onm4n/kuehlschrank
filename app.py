@@ -22,21 +22,33 @@ CREATE TABLE IF NOT EXISTS bestand (
 """
 
 
-def name_nachschlagen(barcode):
-    """Sucht den Produktnamen bei Open Food Facts. Ohne Internet oder Treffer kommt "" zurück."""
-    anfrage = Request(f"{OPEN_FOOD_FACTS}{barcode}.json?fields=product_name,product_name_de,brands",
+def open_food_facts(barcode):
+    """Holt die Textangaben zum Produkt. {} heißt: dort unbekannt. None heißt: nicht erreichbar."""
+    anfrage = Request(f"{OPEN_FOOD_FACTS}{barcode}.json"
+                      "?fields=product_name,product_name_de,brands,ingredients_text,ingredients_text_de",
                       headers={"User-Agent": "Kuehlschrank-Heimnetz/1.0"})
     try:
         with urlopen(anfrage, timeout=5) as antwort:
             produkt = json.load(antwort)["product"]
-        name = produkt.get("product_name_de") or produkt.get("product_name") or ""
-        marke = (produkt.get("brands") or "").split(",")[0].strip()
-        if name and marke and marke.split()[0].lower() not in name.lower():
-            name = f"{marke} {name}"
-        return " ".join(name.split())[:100]
+        return {feld: " ".join(wert.split()) for feld, wert in produkt.items() if isinstance(wert, str)}
     except (OSError, HTTPException, ValueError, LookupError, TypeError, AttributeError) as fehler:
-        print(f"Open Food Facts: kein Name für {barcode} ({fehler})", file=sys.stderr)
-        return ""
+        if getattr(fehler, "code", None) == 404:
+            return {}
+        print(f"Open Food Facts: keine Antwort für {barcode} ({fehler})", file=sys.stderr)
+        return None
+
+
+def produktname(produkt):
+    name = produkt.get("product_name_de") or produkt.get("product_name", "")
+    marke = produkt.get("brands", "").split(",")[0].strip()
+    if name and marke and marke.split()[0].lower() not in name.lower():
+        name = f"{marke} {name}"
+    return name[:100]
+
+
+def inhaltsstoffe(produkt):
+    # Open Food Facts markiert Allergene mit Unterstrichen: _Milch_
+    return (produkt.get("ingredients_text_de") or produkt.get("ingredients_text", "")).replace("_", "")
 
 
 def eintrag_pruefen(daten):
@@ -85,14 +97,25 @@ class Handler(SimpleHTTPRequestHandler):
                 cursor = db.execute(befehl, werte)
             return cursor.fetchall(), cursor.rowcount
 
+    def eigener_name(self, barcode):
+        zeilen, _ = self.sql(("SELECT name FROM produkte WHERE barcode = ?", (barcode,)))
+        return zeilen[0][0] if zeilen else ""
+
     def do_GET(self):
         if self.path == "/api/bestand":
             zeilen, _ = self.sql(("SELECT id, barcode, name, ablauf FROM bestand JOIN produkte USING (barcode) "
                                   "ORDER BY ablauf, name", ()))
             self.antworten(200, [dict(zip(("id", "barcode", "name", "ablauf"), zeile)) for zeile in zeilen])
         elif treffer := re.fullmatch("/api/produkte/([0-9]{8,14})", self.path):
-            zeilen, _ = self.sql(("SELECT name FROM produkte WHERE barcode = ?", treffer.groups()))
-            self.antworten(200, {"name": zeilen[0][0] if zeilen else name_nachschlagen(treffer[1])})
+            name = self.eigener_name(treffer[1]) or produktname(open_food_facts(treffer[1]) or {})
+            self.antworten(200, {"name": name})
+        elif treffer := re.fullmatch("/api/inhaltsstoffe/([0-9]{8,14})", self.path):
+            produkt = open_food_facts(treffer[1])
+            if produkt is None:
+                return self.antworten(502, {"fehler": "Open Food Facts antwortet gerade nicht. Prüfe, ob der Server "
+                                                      "Internet hat, oder versuche es später noch einmal."})
+            self.antworten(200, {"name": self.eigener_name(treffer[1]) or produktname(produkt),
+                                 "inhaltsstoffe": inhaltsstoffe(produkt)})
         else:
             super().do_GET()
 

@@ -58,6 +58,9 @@ function eintragBauen({ id, barcode, name, ablauf, tage }) {
   time.dateTime = ablauf;
   time.textContent = ablauf.split("-").reverse().join(".");
   li.querySelector("span").textContent = barcode;
+  const link = li.querySelector("a");
+  link.href = `produkt.html?barcode=${barcode}`;
+  link.setAttribute("aria-label", `Inhaltsstoffe von ${name}`);
   const knopf = li.querySelector("button");
   knopf.setAttribute("aria-label", `${name} entnehmen`);
   knopf.addEventListener("click", mitFehlermeldung(async () => {

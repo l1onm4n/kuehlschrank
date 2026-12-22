@@ -1,6 +1,6 @@
 # Kühlschrank
 
-Barcode scannen, Ablaufdatum erfassen, Bestand im Browser abfragen. Läuft auf deinem Server im Heimnetz. Internet braucht nur die Namenssuche.
+Barcode scannen, Ablaufdatum erfassen, Bestand im Browser abfragen. Läuft auf deinem Server im Heimnetz. Internet brauchen nur Produktnamen und Inhaltsstoffe.
 
 ## Auf dem Server starten
 
@@ -26,11 +26,14 @@ Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl
 - **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Name prüfen, Datum eintragen. Den Namen merkt sich die App pro Barcode.
 - **USB-Scanner oder Tippen:** Nummer ins Feld darunter eingeben.
 - **Abfragen:** Die Liste ist nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
+- **Inhaltsstoffe:** Der Link beim Produkt öffnet eine Seite mit den Zutaten.
 - **Entnehmen:** entfernt genau ein Exemplar.
 
-## Produktnamen
+## Produktnamen und Inhaltsstoffe
 
 Kennt die App einen Barcode noch nicht, fragt der Server bei [Open Food Facts](https://world.openfoodfacts.org) nach dem Namen. Dorthin gehen nur die Barcode-Nummer und deine Internetadresse. Der Name ist ein Vorschlag, den du überschreiben kannst. Gespeichert wird, was beim Einlagern im Feld steht. Ohne Internet oder Treffer tippst du den Namen selbst ein.
+
+Die Inhaltsstoffe werden bei jedem Öffnen der Produktseite frisch abgefragt und nicht gespeichert. Freiwillige tragen sie ein, sie können also fehlen, unvollständig oder veraltet sein. **Bei Allergien zählt nur die Packung.**
 
 ## Daten
 
