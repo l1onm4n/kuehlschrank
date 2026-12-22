@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kühlschrank</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' width='10' height='16' rx='2' fill='%230b5560'/%3E%3Cpath d='M3 6h10M5 3v2M5 8v3' stroke='%23ffd25e'/%3E%3C/svg%3E">
+<link rel="preload" href="schrift.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="stil.css">
+<script src="zxing_reader.js" defer></script>
+<script src="kuehlschrank.js" defer></script>
+</head>
+<body>
+<p id="meldung" role="status"></p>
+
+<header class="tuer">
+  <h1>Kühlschrank</h1>
+  <p id="ueberblick"></p>
+  <form id="formular">
+    <label class="scannen"><input id="foto" type="file" accept="image/*" capture="environment">Barcode scannen</label>
+    <label>oder Nummer eintippen
+      <input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" title="8 bis 14 Ziffern" required autocomplete="off">
+    </label>
+    <div class="details">
+      <label>Produkt <input id="produkt" name="name" maxlength="100" required autocomplete="off"></label>
+      <label>Haltbar bis <input id="ablauf" name="ablauf" type="date" min="2000-01-01" max="2099-12-31" required></label>
+      <button id="einlagern">Einlagern</button>
+    </div>
+  </form>
+</header>
+
+<main>
+  <label class="suche">Suchen <input id="suche" type="search" placeholder="Name oder Barcode"></label>
+  <section class="abgelaufen" hidden><h2>Abgelaufen</h2><ul></ul></section>
+  <section class="bald" hidden><h2>Bald essen</h2><ul></ul></section>
+  <section class="frisch" hidden><h2>Hält noch</h2><ul></ul></section>
+  <p id="leer" hidden></p>
+</main>
+
+<template id="eintrag">
+  <li>
+    <h3></h3>
+    <p class="wann"></p>
+    <p class="daten"><time></time> <span></span></p>
+    <button type="button">Entnehmen</button>
+  </li>
+</template>
+</body>
+</html>

@@ -1,0 +1,142 @@
+"""Tests: python -m unittest"""
+import json
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import app
+
+MILCH = {"barcode": "4008400404127", "name": "Milch", "ablauf": "2026-12-24"}
+
+
+class FalschesOpenFoodFacts(BaseHTTPRequestHandler):
+    """Antwortet wie Open Food Facts, damit die Tests ohne Internet laufen."""
+    antworten = {}
+
+    def do_GET(self):
+        inhalt = self.antworten.get(self.path.split("/")[-1].split(".")[0])
+        self.send_response(200 if inhalt is not None else 404)
+        self.end_headers()
+        self.wfile.write(inhalt if isinstance(inhalt, bytes) else json.dumps({"product": inhalt}).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        quelle = ThreadingHTTPServer(("127.0.0.1", 0), FalschesOpenFoodFacts)
+        threading.Thread(target=quelle.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(quelle.server_close)
+        self.addCleanup(quelle.shutdown)
+        self.addCleanup(setattr, app, "OPEN_FOOD_FACTS", app.OPEN_FOOD_FACTS)
+        app.OPEN_FOOD_FACTS = f"http://127.0.0.1:{quelle.server_port}/"
+        FalschesOpenFoodFacts.antworten = {}
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        self.db = Path(ordner.name) / "daten" / "test.db"
+        self.starten()
+
+    def starten(self):
+        self.server = app.server_erstellen(self.db, 0, "127.0.0.1")
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def anfrage(self, methode, pfad, daten=None, typ="application/json"):
+        verbindung = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        self.addCleanup(verbindung.close)
+        verbindung.request(methode, pfad, None if daten is None else json.dumps(daten), {"Content-Type": typ})
+        antwort = verbindung.getresponse()
+        inhalt = antwort.read()
+        ist_json = antwort.headers.get("Content-Type", "").startswith("application/json")
+        return antwort.status, json.loads(inhalt) if ist_json else inhalt
+
+    def bestand(self):
+        return self.anfrage("GET", "/api/bestand")[1]
+
+    def test_eingelagertes_steht_nach_ablauf_sortiert_im_bestand(self):
+        self.assertEqual(self.anfrage("POST", "/api/bestand", MILCH)[0], 201)
+        self.anfrage("POST", "/api/bestand", {"barcode": "96385074", "name": "Käse", "ablauf": "2026-12-23"})
+        self.assertEqual([(p["name"], p["barcode"], p["ablauf"]) for p in self.bestand()],
+                         [("Käse", "96385074", "2026-12-23"), ("Milch", "4008400404127", "2026-12-24")])
+
+    def test_daten_ueberleben_neustart(self):
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.starten()
+        self.assertEqual(len(self.bestand()), 1)
+
+    def test_entnehmen_entfernt_nur_ein_exemplar(self):
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.anfrage("POST", "/api/bestand", MILCH)
+        erste, zweite = self.bestand()
+        self.assertEqual(self.anfrage("DELETE", f"/api/bestand/{erste['id']}")[0], 204)
+        self.assertEqual(self.bestand(), [zweite])
+        self.assertEqual(self.anfrage("DELETE", f"/api/bestand/{erste['id']}")[0], 404)
+
+    def test_name_bleibt_nach_entnahme_bekannt(self):
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.anfrage("DELETE", f"/api/bestand/{self.bestand()[0]['id']}")
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch"}))
+
+    def test_unbekannter_name_kommt_von_open_food_facts(self):
+        for angaben, erwartet in (
+            ({"product_name": "marsepein", "product_name_de": "Marzipan", "brands": "Ritter Sport"}, "Ritter Sport Marzipan"),
+            ({"product_name": "Coca-Cola", "brands": "COCA-COLA SERVICES SA/NV"}, "Coca-Cola"),
+            ({"product_name": " Gouda \n jung ", "product_name_de": "", "brands": None}, "Gouda jung"),
+            ({"product_name": "Nutella", "brands": "Ferrero, Nutella"}, "Ferrero Nutella"),
+            ({"product_name": "x" * 150}, "x" * 100),
+            ({"product_name": "", "brands": "Ferrero"}, ""),
+        ):
+            with self.subTest(angaben=angaben):
+                FalschesOpenFoodFacts.antworten = {"4008400404127": angaben}
+                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": erwartet}))
+
+    def test_eigener_name_hat_vorrang(self):
+        FalschesOpenFoodFacts.antworten = {"4008400404127": {"product_name": "Vollmilch"}}
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch"}))
+
+    def test_stoerung_bei_open_food_facts_ergibt_leeren_namen(self):
+        for kaputt in (b"<html>Wartung</html>", b"[]", b'{"product": null}', b'{"product": {"product_name": 5}}', b"\xff"):
+            with self.subTest(kaputt=kaputt):
+                FalschesOpenFoodFacts.antworten = {"4008400404127": kaputt}
+                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+        app.OPEN_FOOD_FACTS = "http://127.0.0.1:1/"  # nicht erreichbar, wie ohne Internet
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+
+    def test_neuer_name_gilt_fuer_alle_exemplare(self):
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.anfrage("POST", "/api/bestand", {**MILCH, "name": "H-Milch"})
+        self.assertEqual([p["name"] for p in self.bestand()], ["H-Milch", "H-Milch"])
+
+    def test_ungueltige_eingaben_werden_abgelehnt(self):
+        for daten in ({**MILCH, "barcode": "abc"}, {**MILCH, "barcode": 4008400404127}, {**MILCH, "name": "  "},
+                      {**MILCH, "name": "x" * 101}, {**MILCH, "ablauf": "2026-02-30"}, {**MILCH, "ablauf": None},
+                      {"name": "Milch"}, [], "Milch"):
+            with self.subTest(daten=daten):
+                status, antwort = self.anfrage("POST", "/api/bestand", daten)
+                self.assertEqual(status, 400)
+                self.assertIn("fehler", antwort)
+        self.assertEqual(self.anfrage("POST", "/api/bestand", {**MILCH, "name": "x" * 20_000})[0], 400)
+        self.assertEqual(self.bestand(), [])
+
+    def test_fremde_websites_koennen_nicht_schreiben(self):
+        # Browser senden text/plain ohne Rückfrage an fremde Server, application/json nicht.
+        self.assertEqual(self.anfrage("POST", "/api/bestand", MILCH, typ="text/plain")[0], 400)
+        self.assertEqual(self.bestand(), [])
+
+    def test_website_ja_datenbank_nein(self):
+        status, seite = self.anfrage("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("<title>Kühlschrank</title>", seite.decode())
+        for pfad in ("/app.py", "/../app.py", "/daten/kuehlschrank.db"):
+            self.assertEqual(self.anfrage("GET", pfad)[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
