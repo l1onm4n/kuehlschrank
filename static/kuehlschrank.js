@@ -2,9 +2,9 @@
 
 const element = id => document.getElementById(id);
 const [meldung, ueberblick, formular, foto, barcode, produkt, ablauf, einlagern, suche, leer, vorlage,
-  uhrzeit, datum, aktualisiert] =
+  uhrzeit, datum, aktualisiert, kategorie, person, filter] =
   ["meldung", "ueberblick", "formular", "foto", "barcode", "produkt", "ablauf", "einlagern", "suche", "leer", "eintrag",
-    "uhrzeit", "datum", "aktualisiert"].map(element);
+    "uhrzeit", "datum", "aktualisiert", "kategorie", "person", "filter"].map(element);
 
 const relativ = new Intl.RelativeTimeFormat("de", { numeric: "auto" });
 const uhrformat = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-digit" });
@@ -24,6 +24,13 @@ function melden(text, fehler = false) {
   meldung.classList.toggle("fehler", fehler);
   meldungsUhr = setTimeout(() => { meldung.textContent = ""; }, fehler ? 12000 : 5000);
 }
+
+// Der Browser merkt sich den Namen. Sperrt er den Speicher, fragt das Formular eben jedes Mal.
+function nameMerken(name) {
+  person.defaultValue = name;
+  try { localStorage.setItem("person", name); } catch {}
+}
+try { person.defaultValue = localStorage.getItem("person") ?? ""; } catch {}
 
 const mitFehlermeldung = aktion => async ereignis => {
   try {
@@ -50,7 +57,7 @@ async function api(methode, pfad, daten) {
   return inhalt;
 }
 
-function eintragBauen({ id, barcode, name, ablauf, tage }) {
+function eintragBauen({ id, barcode, name, ablauf, kategorie, person, tage }) {
   const li = vorlage.content.cloneNode(true).firstElementChild;
   li.querySelector("h3").textContent = name;
   li.querySelector(".wann").textContent = relativ.format(tage, "day");
@@ -58,6 +65,7 @@ function eintragBauen({ id, barcode, name, ablauf, tage }) {
   time.dateTime = ablauf;
   time.textContent = ablauf.split("-").reverse().join(".");
   li.querySelector("span").textContent = barcode;
+  li.querySelector(".herkunft").textContent = [kategorie, person && `von ${person}`].filter(Boolean).join(" · ");
   const link = li.querySelector("a");
   link.href = `produkt.html?barcode=${barcode}`;
   link.setAttribute("aria-label", `Inhaltsstoffe von ${name}`);
@@ -79,7 +87,8 @@ function anzeigen() {
   const heute = Date.parse(new Date().toLocaleDateString("sv")); // "sv" ergibt JJJJ-MM-TT in Ortszeit
   const alle = bestand.map(p => ({ ...p, tage: Math.round((Date.parse(p.ablauf) - heute) / 864e5) }));
   const begriff = suche.value.trim().toLowerCase();
-  const treffer = alle.filter(p => p.name.toLowerCase().includes(begriff) || p.barcode.includes(begriff));
+  const treffer = alle.filter(p => (p.name.toLowerCase().includes(begriff) || p.barcode.includes(begriff))
+    && (filter.value === "alle" || p.kategorie === filter.value));
 
   const faecher = {
     abgelaufen: treffer.filter(p => p.tage < 0),
@@ -96,13 +105,24 @@ function anzeigen() {
   ueberblick.textContent = `${alle.length} ${alle.length === 1 ? "Produkt" : "Produkte"}`
     + (abgelaufen ? `, davon ${abgelaufen} abgelaufen` : "");
   leer.hidden = treffer.length > 0;
-  leer.textContent = alle.length ? `Nichts gefunden für „${suche.value.trim()}“.`
+  const auswahl = filter.value === "alle" ? "" : ` in „${filter.selectedOptions[0].text}“`;
+  leer.textContent = alle.length ? `Nichts gefunden für „${suche.value.trim()}“${auswahl}.`
     : "Noch nichts eingelagert. Scanne den Barcode deines ersten Produkts.";
+}
+
+// Zur Wahl stehen nur Kategorien, die gerade im Kühlschrank vorkommen.
+function filterFuellen() {
+  const bisher = filter.value;
+  const vorhanden = [...kategorie.options].filter(option => bestand.some(p => p.kategorie === option.value));
+  filter.replaceChildren(filter.options[0], ...vorhanden.map(({ text, value }) => new Option(text, value)));
+  filter.value = bisher;
+  if (filter.selectedIndex < 0) filter.value = "alle";
 }
 
 async function laden() {
   bestand = await api("GET", "bestand");
   aktualisiert.textContent = standformat.format(new Date());
+  filterFuellen();
   anzeigen();
 }
 
@@ -120,18 +140,20 @@ async function barcodeUebernehmen() {
   const code = barcode.value;
   if (!barcode.validity.valid || code === letzterBarcode) return;
   letzterBarcode = code;
-  produkt.value = "";
+  produkt.value = kategorie.value = "";
   produkt.placeholder = "Name wird gesucht …";
   produkt.focus();
-  let name;
+  let gefunden;
   try {
-    ({ name } = await api("GET", "produkte/" + code));
+    gefunden = await api("GET", "produkte/" + code);
   } finally {
     if (code === barcode.value) produkt.placeholder = "";
   }
   // Wer inzwischen selbst tippt oder weiterscannt, wird nicht überschrieben.
-  if (code !== barcode.value || produkt.value || !name) return;
-  produkt.value = name;
+  if (code !== barcode.value) return;
+  kategorie.value ||= gefunden.kategorie;
+  if (produkt.value || !gefunden.name) return;
+  produkt.value = gefunden.name;
   ablauf.focus();
 }
 
@@ -195,6 +217,7 @@ formular.addEventListener("submit", mitFehlermeldung(async ereignis => {
   } finally {
     einlagern.disabled = false;
   }
+  nameMerken(daten.person.trim());
   formular.reset();
   letzterBarcode = "";
   // Am Rechner gleich bereit für den USB-Scanner; am Handy würde das nur die Tastatur öffnen.
@@ -204,6 +227,7 @@ formular.addEventListener("submit", mitFehlermeldung(async ereignis => {
 }));
 
 suche.addEventListener("input", anzeigen);
+filter.addEventListener("change", anzeigen);
 document.addEventListener("visibilitychange", mitFehlermeldung(async () => {
   if (!document.hidden) await laden();
 }));

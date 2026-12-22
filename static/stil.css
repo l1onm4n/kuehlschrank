@@ -30,7 +30,7 @@ h1 { font-size: 2.75rem; font-weight: 850; line-height: 1; letter-spacing: -0.02
 h2 { font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
 h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 
-input, button, .scannen {
+input, select, button, .scannen {
   width: 100%;
   min-height: 3rem;
   padding: 0.5rem 0.875rem;
@@ -38,7 +38,7 @@ input, button, .scannen {
   border-radius: 0.375rem;
   font: inherit;
 }
-input { display: block; margin-top: 0.25rem; background: #fff; color: var(--tinte); }
+input, select { display: block; margin-top: 0.25rem; background: #fff; color: var(--tinte); }
 button, .scannen { font-weight: 700; cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: progress; }
 
@@ -78,7 +78,8 @@ form:has(#barcode:valid) .scannen { min-height: 3rem; border-color: #fff; backgr
 
 /* Der Innenraum: Fächer mit Glasböden */
 main { padding: 1.25rem; }
-.suche input { border-color: var(--tuer); }
+.suche { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; max-width: 40rem; }
+.suche :is(input, select) { border-color: var(--tuer); }
 section, #leer { margin-top: 1.75rem; }
 .abgelaufen :is(h2, .wann) { color: var(--rot); }
 .bald :is(h2, .wann) { color: var(--bernstein); }
@@ -99,7 +100,7 @@ li h3, .wann { align-self: end; }
 .wann { font-size: 1.25rem; font-weight: 700; text-align: right; }
 .daten { font-variant-numeric: tabular-nums; }
 .daten span { white-space: nowrap; }
-.daten time { display: block; }
+.daten :is(time, .herkunft) { display: block; }
 li a { grid-area: 3 / 1; justify-self: start; padding: 0.5625rem 0; }
 li button { grid-area: 2 / 2 / span 2; width: auto; min-height: 2.75rem; border-color: var(--tuer); background: none; color: var(--tuer); }
 li button:hover { background: var(--tuer); color: #fff; }
@@ -130,5 +131,4 @@ mark { padding: 0 0.25rem; background: var(--butter); color: inherit; }
   footer { grid-area: 2 / 2; padding: 0 2.5rem 1.5rem; }
   .tuer form { position: sticky; top: 4rem; margin-top: 2rem; }
   main { grid-area: 1 / 2; max-width: 72rem; padding: 2.5rem; }
-  .suche { display: block; max-width: 24rem; }
 }

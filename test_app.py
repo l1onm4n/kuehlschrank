@@ -2,6 +2,8 @@
 import contextlib
 import io
 import json
+import re
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -11,7 +13,7 @@ from pathlib import Path
 
 import app
 
-MILCH = {"barcode": "4008400404127", "name": "Milch", "ablauf": "2026-12-24"}
+MILCH = {"barcode": "4008400404127", "name": "Milch", "ablauf": "2026-12-24", "kategorie": "", "person": "Mia"}
 
 
 class FalschesOpenFoodFacts(BaseHTTPRequestHandler):
@@ -62,7 +64,7 @@ class ServerTest(unittest.TestCase):
 
     def test_eingelagertes_steht_nach_ablauf_sortiert_im_bestand(self):
         self.assertEqual(self.anfrage("POST", "/api/bestand", MILCH)[0], 201)
-        self.anfrage("POST", "/api/bestand", {"barcode": "96385074", "name": "Käse", "ablauf": "2026-12-23"})
+        self.anfrage("POST", "/api/bestand", {**MILCH, "barcode": "96385074", "name": "Käse", "ablauf": "2026-12-23"})
         self.assertEqual([(p["name"], p["barcode"], p["ablauf"]) for p in self.bestand()],
                          [("Käse", "96385074", "2026-12-23"), ("Milch", "4008400404127", "2026-12-24")])
 
@@ -80,10 +82,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.anfrage("DELETE", f"/api/bestand/{erste['id']}")[0], 404)
 
     def test_name_bleibt_nach_entnahme_bekannt(self):
-        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "", "kategorie": ""}))
         self.anfrage("POST", "/api/bestand", MILCH)
         self.anfrage("DELETE", f"/api/bestand/{self.bestand()[0]['id']}")
-        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch"}))
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch", "kategorie": ""}))
 
     def test_unbekannter_name_kommt_von_open_food_facts(self):
         for angaben, erwartet in (
@@ -96,29 +98,79 @@ class ServerTest(unittest.TestCase):
         ):
             with self.subTest(angaben=angaben):
                 FalschesOpenFoodFacts.antworten = {"4008400404127": angaben}
-                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": erwartet}))
+                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": erwartet, "kategorie": ""}))
 
     def test_eigener_name_hat_vorrang(self):
         FalschesOpenFoodFacts.antworten = {"4008400404127": {"product_name": "Vollmilch"}}
         self.anfrage("POST", "/api/bestand", MILCH)
-        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch"}))
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "Milch", "kategorie": ""}))
 
     def test_stoerung_bei_open_food_facts_ergibt_leeren_namen(self):
         for kaputt in (b"<html>Wartung</html>", b"[]", b'{"product": null}', b'{"product": {"product_name": 5}}', b"\xff"):
             with self.subTest(kaputt=kaputt):
                 FalschesOpenFoodFacts.antworten = {"4008400404127": kaputt}
-                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "", "kategorie": ""}))
         app.OPEN_FOOD_FACTS = "http://127.0.0.1:1/"  # nicht erreichbar, wie ohne Internet
-        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": ""}))
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "", "kategorie": ""}))
 
     def test_neuer_name_gilt_fuer_alle_exemplare(self):
         self.anfrage("POST", "/api/bestand", MILCH)
         self.anfrage("POST", "/api/bestand", {**MILCH, "name": "H-Milch"})
         self.assertEqual([p["name"] for p in self.bestand()], ["H-Milch", "H-Milch"])
 
+    def test_kategorie_kommt_von_open_food_facts(self):
+        for tags, erwartet in (
+            (["en:beverages", "en:sodas", "en:colas"], "Getränke"),
+            (["en:beverages", "en:dairies", "en:dairy-drinks"], "Milchprodukte & Eier"),
+            (["en:meals", "en:pizzas", "en:frozen-foods"], "Tiefgekühltes"),
+            (["en:beverages", "en:dairy-substitutes"], "Pflanzliche Alternativen"),
+            (["en:pet-food"], "Sonstiges"),
+            ([], ""), (None, ""), ("en:beverages", ""), ([5, None, {}], ""),
+        ):
+            with self.subTest(tags=tags):
+                FalschesOpenFoodFacts.antworten = {"4008400404127": {"product_name": "Test", "categories_tags": tags}}
+                self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"),
+                                 (200, {"name": "Test", "kategorie": erwartet}))
+
+    def test_eigene_kategorie_hat_vorrang_und_bleibt_erhalten(self):
+        FalschesOpenFoodFacts.antworten = {"4008400404127": {"categories_tags": ["en:beverages"]}}
+        self.anfrage("POST", "/api/bestand", {**MILCH, "kategorie": "Milchprodukte & Eier"})
+        self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"),
+                         (200, {"name": "Milch", "kategorie": "Milchprodukte & Eier"}))
+        self.anfrage("POST", "/api/bestand", MILCH)  # ohne Angabe, zum Beispiel vor der Antwort abgeschickt
+        self.assertEqual([p["kategorie"] for p in self.bestand()], ["Milchprodukte & Eier"] * 2)
+
+    def test_formular_und_server_kennen_dieselben_kategorien(self):
+        auswahl = re.search('<select id="kategorie".*?</select>', self.anfrage("GET", "/")[1].decode(), re.S)[0]
+        self.assertCountEqual([k.replace("&amp;", "&") for k in re.findall("<option>(.*?)<", auswahl)], app.KATEGORIEN)
+
+    def test_jeder_eintrag_behaelt_seine_person(self):
+        self.anfrage("POST", "/api/bestand", MILCH)
+        self.anfrage("POST", "/api/bestand", {**MILCH, "person": " Ben "})
+        self.assertEqual([p["person"] for p in self.bestand()], ["Mia", "Ben"])
+
+    def test_alte_datenbank_wird_erweitert_und_nachgetragen(self):
+        self.db = self.db.with_name("alt.db")
+        with contextlib.closing(sqlite3.connect(self.db)) as db, db:
+            db.executescript("""
+                CREATE TABLE produkte (barcode TEXT PRIMARY KEY, name TEXT NOT NULL);
+                CREATE TABLE bestand (id INTEGER PRIMARY KEY, barcode TEXT NOT NULL REFERENCES produkte, ablauf TEXT NOT NULL);
+                INSERT INTO produkte VALUES ('5000112548068', 'Cola'), ('96385074', 'Käse');
+                INSERT INTO bestand (barcode, ablauf) VALUES ('5000112548068', '2026-12-29'), ('96385074', '2026-12-30');
+            """)
+        self.starten()
+        self.assertEqual([(p["name"], p["kategorie"], p["person"]) for p in self.bestand()],
+                         [("Cola", "", ""), ("Käse", "", "")])
+        FalschesOpenFoodFacts.antworten = {"5000112548068": {"categories_tags": ["en:beverages"]}}
+        app.kategorien_nachtragen(self.db, pause=0)
+        self.starten()  # ein weiterer Start ändert nichts mehr
+        self.assertEqual([p["kategorie"] for p in self.bestand()], ["Getränke", ""])
+
     def test_ungueltige_eingaben_werden_abgelehnt(self):
         for daten in ({**MILCH, "barcode": "abc"}, {**MILCH, "barcode": 4008400404127}, {**MILCH, "name": "  "},
                       {**MILCH, "name": "x" * 101}, {**MILCH, "ablauf": "2026-02-30"}, {**MILCH, "ablauf": None},
+                      {**MILCH, "kategorie": "Möbel"}, {**MILCH, "kategorie": None}, {**MILCH, "kategorie": []},
+                      {**MILCH, "person": " "}, {**MILCH, "person": "x" * 51}, {**MILCH, "person": None},
                       {"name": "Milch"}, [], "Milch"):
             with self.subTest(daten=daten):
                 status, antwort = self.anfrage("POST", "/api/bestand", daten)

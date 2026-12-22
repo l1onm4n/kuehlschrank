@@ -28,14 +28,34 @@
     </label>
     <div class="details">
       <label>Produkt <input id="produkt" name="name" maxlength="100" required autocomplete="off"></label>
+      <label>Kategorie <select id="kategorie" name="kategorie">
+        <option value="">Ohne Kategorie</option>
+        <option>Getränke</option>
+        <option>Milchprodukte &amp; Eier</option>
+        <option>Fleisch &amp; Wurst</option>
+        <option>Fisch</option>
+        <option>Obst &amp; Gemüse</option>
+        <option>Brot &amp; Gebäck</option>
+        <option>Nudeln &amp; Getreide</option>
+        <option>Aufstriche &amp; Soßen</option>
+        <option>Süßes &amp; Snacks</option>
+        <option>Fertiggerichte</option>
+        <option>Pflanzliche Alternativen</option>
+        <option>Tiefgekühltes</option>
+        <option>Sonstiges</option>
+      </select></label>
       <label>Haltbar bis <input id="ablauf" name="ablauf" type="date" min="2000-01-01" max="2099-12-31" required></label>
+      <label>Eingelagert von <input id="person" name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>
       <button id="einlagern">Einlagern</button>
     </div>
   </form>
 </header>
 
 <main>
-  <label class="suche">Suchen <input id="suche" type="search" placeholder="Name oder Barcode"></label>
+  <div class="suche">
+    <label>Suchen <input id="suche" type="search" placeholder="Name oder Barcode"></label>
+    <label>Kategorie <select id="filter"><option value="alle">Alle Kategorien</option></select></label>
+  </div>
   <section class="abgelaufen" hidden><h2>Abgelaufen</h2><ul></ul></section>
   <section class="bald" hidden><h2>Bald essen</h2><ul></ul></section>
   <section class="frisch" hidden><h2>Hält noch</h2><ul></ul></section>
@@ -51,7 +71,7 @@
   <li>
     <h3></h3>
     <p class="wann"></p>
-    <p class="daten"><time></time> <span></span></p>
+    <p class="daten"><time></time> <span></span> <span class="herkunft"></span></p>
     <a>Inhaltsstoffe</a>
     <button type="button">Entnehmen</button>
   </li>
