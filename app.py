@@ -252,13 +252,14 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path not in aktionen:
             return self.antworten(404, {"fehler": "Diese Adresse gibt es nicht."})
         try:
-            # Nur JSON annehmen: So können fremde Websites im Browser hier nichts eintragen.
-            if self.headers.get_content_type() != "application/json":
-                raise ValueError("Die Anfrage muss JSON enthalten.")
             laenge = int(self.headers.get("Content-Length", 0))
             if not 0 < laenge <= 100_000:
                 raise ValueError("Die Anfrage ist leer oder zu groß.")
-            daten = json.loads(self.rfile.read(laenge))
+            inhalt = self.rfile.read(laenge)  # vor jeder Ablehnung lesen, sonst bricht Windows die Verbindung ab
+            # Nur JSON annehmen: So können fremde Websites im Browser hier nichts eintragen.
+            if self.headers.get_content_type() != "application/json":
+                raise ValueError("Die Anfrage muss JSON enthalten.")
+            daten = json.loads(inhalt)
             if not isinstance(daten, dict):
                 raise ValueError("Die Anfrage ist unvollständig.")
             antwort = aktionen[self.path](daten)
