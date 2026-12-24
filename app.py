@@ -48,7 +48,7 @@ NEUE_SPALTEN = (
     ("bestand", "ort", "TEXT NOT NULL DEFAULT 'Kühlschrank'"),
     ("bestand", "reserviert", "TEXT NOT NULL DEFAULT ''"),
 )
-ORTE = ("Kühlschrank", "Gefrierfach", "Vorratsschrank")
+ORTE = ("Kühlschrank", "Gefrierfach", "Vorratsschrank", "Lager")
 # Oberbegriffe bei Open Food Facts je Kategorie. Die erste passende zählt: Tiefkühlpizza ist Tiefgekühltes.
 # Der Haushalt isst vegetarisch: Für Fleisch und Fisch gibt es keine Kategorie, sie wären „Sonstiges“.
 KATEGORIEN = {
@@ -116,6 +116,13 @@ def zahl_pruefen(wert, kleinste, groesste, meldung):
     if type(wert) is not int or not kleinste <= wert <= groesste:
         raise ValueError(meldung)
     return wert
+
+
+def ids_pruefen(daten):
+    ids = daten.get("ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 5000:
+        raise ValueError("Es fehlt, welche Einträge gemeint sind. Lade die Seite neu.")
+    return list({zahl_pruefen(id, 1, 2 ** 63 - 1, "Diesen Eintrag gibt es nicht.") for id in ids})
 
 
 def person_pruefen(daten, feld):
@@ -249,7 +256,7 @@ class Handler(SimpleHTTPRequestHandler):
             if self.headers.get_content_type() != "application/json":
                 raise ValueError("Die Anfrage muss JSON enthalten.")
             laenge = int(self.headers.get("Content-Length", 0))
-            if not 0 < laenge <= 10_000:
+            if not 0 < laenge <= 100_000:
                 raise ValueError("Die Anfrage ist leer oder zu groß.")
             daten = json.loads(self.rfile.read(laenge))
             if not isinstance(daten, dict):
@@ -265,7 +272,7 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("Der Barcode muss aus 8 bis 14 Ziffern bestehen.")
         name, kategorie, ablauf, ort, reserviert = angaben_pruefen(daten)
         person = person_pruefen(daten, "Eingelagert von")
-        anzahl = zahl_pruefen(daten.get("anzahl"), 1, 50, "Die Anzahl muss zwischen 1 und 50 liegen.")
+        anzahl = zahl_pruefen(daten.get("anzahl"), 1, 500, "Die Anzahl muss zwischen 1 und 500 liegen.")
         with datenbank(self.server.db) as db:
             if not barcode:
                 bekannt = db.execute("SELECT barcode FROM produkte WHERE barcode LIKE 'ohne:%' AND name = ? COLLATE NOCASE",
@@ -285,12 +292,8 @@ class Handler(SimpleHTTPRequestHandler):
     def aendern(self, daten):
         """Ablauf, Ort und Reservierung gelten für die Exemplare in ids, der Rest für das ganze Produkt."""
         name, kategorie, ablauf, ort, reserviert = angaben_pruefen(daten)
-        mindestbestand = zahl_pruefen(daten.get("mindestbestand"), 0, 50, "Der Mindestbestand muss zwischen 0 und 50 liegen.")
-        ids = daten.get("ids")
-        if not isinstance(ids, list) or not 1 <= len(ids) <= 500:
-            raise ValueError("Es fehlt, welche Einträge geändert werden sollen.")
-        for id in ids:
-            zahl_pruefen(id, 1, 2 ** 63 - 1, "Diesen Eintrag gibt es nicht.")
+        mindestbestand = zahl_pruefen(daten.get("mindestbestand"), 0, 500, "Der Mindestbestand muss zwischen 0 und 500 liegen.")
+        ids = ids_pruefen(daten)
         auswahl = f"id IN ({', '.join('?' * len(ids))})"
         with datenbank(self.server.db) as db:
             bisher = db.execute(f"SELECT barcode, ablauf FROM bestand WHERE {auswahl}", ids).fetchone()
@@ -308,20 +311,24 @@ class Handler(SimpleHTTPRequestHandler):
         return 200, {}
 
     def entnehmen(self, daten):
-        id = zahl_pruefen(daten.get("id"), 1, 2 ** 63 - 1, "Diesen Eintrag gibt es nicht.")
+        """Alle Exemplare in ids gehören zu einem Produkt an einem Ort. Fehlt eines davon, bleiben alle liegen."""
+        ids = ids_pruefen(daten)
         person = person_pruefen(daten, "Entnommen von")
+        auswahl = f"id IN ({', '.join('?' * len(ids))})"
         with datenbank(self.server.db) as db:
-            eintrag = db.execute("SELECT barcode, ort, ablauf FROM bestand WHERE id = ?", (id,)).fetchone()
-            if not eintrag or not db.execute("DELETE FROM bestand WHERE id = ?", (id,)).rowcount:
-                return 404, {"fehler": "Dieser Eintrag ist nicht mehr vorhanden."}
-            barcode = eintrag["barcode"]
-            protokollieren(db, "entnommen", barcode, 1, person, eintrag["ort"], eintrag["ablauf"])
+            stapel = db.execute("SELECT barcode, ort, MIN(ablauf) AS ablauf FROM bestand "
+                                f"WHERE {auswahl} GROUP BY barcode, ort", ids).fetchall()
+            if db.execute(f"DELETE FROM bestand WHERE {auswahl}", ids).rowcount != len(ids) or len(stapel) != 1:
+                raise ValueError("Der Bestand hat sich gerade geändert, es wurde nichts entnommen. Versuche es noch einmal.")
+            barcode, ort, ablauf = stapel[0]
+            protokollieren(db, "entnommen", barcode, len(ids), person, ort, ablauf)
             if daten.get("einkaufen") is True:
                 db.execute("INSERT OR IGNORE INTO einkauf (barcode, name, person) SELECT barcode, name, ? FROM produkte "
                            "WHERE barcode = ?", (person, barcode))
             nachbestellen(db, barcode)
             gelistet = db.execute("SELECT 1 FROM einkauf WHERE barcode = ?", (barcode,)).fetchone()
-        return 200, {"einkaufsliste": bool(gelistet)}
+            rest = db.execute("SELECT COUNT(*) FROM bestand WHERE barcode = ?", (barcode,)).fetchone()[0]
+        return 200, {"einkaufsliste": bool(gelistet), "rest": rest}
 
     def aufschreiben(self, daten):
         name = text_pruefen(daten, "name", 100, "Der Produktname muss 1 bis 100 Zeichen lang sein.")

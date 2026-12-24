@@ -23,13 +23,15 @@ Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl
 
 ## Bedienen
 
-- **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Angaben prüfen, Datum eintragen. Mehrere gleiche Packungen trägst du über „Anzahl“ auf einmal ein. Name, Kategorie und Ort merkt sich die App pro Produkt.
+- **Einlagern:** „Barcode scannen“ antippen, Barcode fotografieren, Angaben prüfen, Datum eintragen. Mehrere gleiche Packungen trägst du über „Anzahl“ auf einmal ein, bis zu 500 Stück. Name, Kategorie und Ort merkt sich die App pro Produkt.
 - **Ohne Barcode:** Für Obst, Reste oder Selbstgekochtes „Ohne Barcode eintragen“ antippen. Bekannte Namen schlägt das Feld vor.
 - **USB-Scanner oder Tippen:** Nummer ins Feld unter „Barcode scannen“ eingeben.
 - **Datum vorschlagen:** Hast du ein Produkt schon einmal eingelagert, bietet „Wie sonst“ die übliche Haltbarkeit an. Es zählt aber das Datum auf der Packung.
 - **Dein Name:** Beim ersten Mal trägst du ihn bei „Eingelagert von“ ein. Der Browser merkt ihn sich und schickt ihn danach automatisch mit. Es ist keine Anmeldung: Jeder kann auch einen anderen Namen eintragen.
-- **Reiter:** Kühlschrank, Gefrierfach und Vorratsschrank zeigen nur, was dort liegt, „Alles“ den gesamten Bestand. Die Listen sind nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
-- **Entnehmen:** entfernt genau ein Exemplar und setzt das Produkt auf Wunsch auf die Einkaufsliste.
+- **Reiter:** Kühlschrank, Gefrierfach, Vorratsschrank und Lager (für große Bestände) zeigen nur, was dort liegt, „Alles“ den gesamten Bestand. Die Listen sind nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
+- **Entnehmen per Scan:** Oben auf „Entnehmen“ umschalten und den Barcode scannen. Die App zeigt, wo wie viele Stück liegen, und fragt nach Anzahl und Name. Danach ist sie gleich bereit für den nächsten Scan.
+- **Entnehmen aus der Liste:** Der Knopf am Produkt öffnet dieselbe Abfrage, auch für Produkte ohne Barcode. Auf Wunsch kommt das Produkt gleich auf die Einkaufsliste.
+- **Was zuerst weggeht:** Beim Scannen bucht die App zuerst ab, was am frühesten abläuft. Reserviertes kommt zuletzt dran.
 - **Ändern:** korrigiert einen Eintrag oder verschiebt ihn an einen anderen Ort. Name, Kategorie und Mindestbestand gelten für alle Exemplare des Produkts.
 - **Mindestbestand:** Ist weniger da, kommt das Produkt von selbst auf die Einkaufsliste. Du stellst ihn unter „Ändern“ ein.
 - **Reservieren:** Steht bei „Reserviert für“ ein Name, erscheint „Finger weg, gehört …“ und beim Entnehmen ein Hinweis. Gesperrt ist das Produkt nicht.

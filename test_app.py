@@ -71,8 +71,8 @@ class ServerTest(unittest.TestCase):
     def einlagern(self, **angaben):
         self.assertEqual(self.anfrage("POST", "/api/bestand", {**MILCH, **angaben})[0], 201)
 
-    def entnehmen(self, id, einkaufen=False, person="Ben"):
-        return self.anfrage("POST", "/api/entnehmen", {"id": id, "person": person, "einkaufen": einkaufen})
+    def entnehmen(self, *ids, einkaufen=False, person="Ben"):
+        return self.anfrage("POST", "/api/entnehmen", {"ids": ids, "person": person, "einkaufen": einkaufen})
 
     def aendern(self, *ids, **angaben):
         felder = {feld: MILCH[feld] for feld in ("name", "kategorie", "ablauf", "ort", "reserviert")}
@@ -93,10 +93,34 @@ class ServerTest(unittest.TestCase):
         self.anfrage("POST", "/api/bestand", MILCH)
         self.anfrage("POST", "/api/bestand", MILCH)
         erste, zweite = self.bestand()
-        self.assertEqual(self.entnehmen(erste["id"]), (200, {"einkaufsliste": False}))
+        self.assertEqual(self.entnehmen(erste["id"]), (200, {"einkaufsliste": False, "rest": 1}))
         self.assertEqual(self.bestand(), [zweite])
-        self.assertEqual(self.entnehmen(erste["id"])[0], 404)
+        self.assertEqual(self.entnehmen(erste["id"])[0], 400)
         self.assertEqual(len(self.anfrage("GET", "/api/verlauf")[1]), 3)
+
+    def test_aus_einem_grossen_bestand_mehrere_auf_einmal_entnehmen(self):
+        self.einlagern(anzahl=500, ort="Lager")
+        self.einlagern(ablauf="2027-01-05", ort="Lager")
+        ids = [p["id"] for p in self.bestand()]
+        self.assertEqual(self.entnehmen(*ids[-3:]), (200, {"einkaufsliste": False, "rest": 498}))
+        self.assertEqual([p["id"] for p in self.bestand()], ids[:-3])
+        neuester = self.anfrage("GET", "/api/verlauf")[1][0]
+        self.assertEqual((neuester["art"], neuester["anzahl"], neuester["ort"], neuester["person"]), ("entnommen", 3, "Lager", "Ben"))
+
+    def test_entnehmen_geht_ganz_oder_gar_nicht(self):
+        self.einlagern(anzahl=2, ort="Lager")
+        self.einlagern(barcode="96385074", name="Käse")
+        vorher, verlauf = self.bestand(), self.anfrage("GET", "/api/verlauf")[1]
+        milch, milch2, kaese = [p["id"] for p in sorted(vorher, key=lambda p: p["id"])]
+        for falsch in [milch, 999], [milch, kaese], [], ["1"], [2 ** 70]:  # 999: hat gerade jemand anderes entnommen
+            with self.subTest(falsch=falsch):
+                status, antwort = self.entnehmen(*falsch)
+                self.assertEqual(status, 400)
+                self.assertIn("fehler", antwort)
+        self.assertEqual(self.entnehmen(milch, milch, person=" ")[0], 400)
+        self.assertEqual(self.bestand(), vorher)
+        self.assertEqual(self.anfrage("GET", "/api/verlauf")[1], verlauf)
+        self.assertEqual(self.entnehmen(milch, milch)[1]["rest"], 1)  # doppelt genannt zählt einmal
 
     def test_name_bleibt_nach_entnahme_bekannt(self):
         self.assertEqual(self.anfrage("GET", "/api/produkte/4008400404127"), (200, {"name": "", **UNBEKANNT}))
@@ -191,7 +215,7 @@ class ServerTest(unittest.TestCase):
                       {**MILCH, "name": "x" * 101}, {**MILCH, "ablauf": "2026-02-30"}, {**MILCH, "ablauf": None},
                       {**MILCH, "kategorie": "Möbel"}, {**MILCH, "kategorie": None}, {**MILCH, "kategorie": []},
                       {**MILCH, "ort": "Keller"}, {**MILCH, "reserviert": "x" * 51}, {**MILCH, "anzahl": 0},
-                      {**MILCH, "anzahl": 51}, {**MILCH, "anzahl": "3"}, {**MILCH, "anzahl": True}, {**MILCH, "barcode": None},
+                      {**MILCH, "anzahl": 501}, {**MILCH, "anzahl": "3"}, {**MILCH, "anzahl": True}, {**MILCH, "barcode": None},
                       {**MILCH, "person": " "}, {**MILCH, "person": "x" * 51}, {**MILCH, "person": None},
                       {"name": "Milch"}, [], "Milch"):
             with self.subTest(daten=daten):
@@ -245,8 +269,8 @@ class ServerTest(unittest.TestCase):
 
     def test_entnommenes_kommt_auf_wunsch_auf_die_einkaufsliste(self):
         self.einlagern(anzahl=2)
-        for eintrag in self.bestand():
-            self.assertEqual(self.entnehmen(eintrag["id"], einkaufen=True), (200, {"einkaufsliste": True}))
+        for rest, eintrag in zip((1, 0), self.bestand()):
+            self.assertEqual(self.entnehmen(eintrag["id"], einkaufen=True), (200, {"einkaufsliste": True, "rest": rest}))
         self.assertEqual(self.einkauf(), [("Milch", "Ben")])
         self.einlagern()  # wieder eingekauft
         self.assertEqual(self.einkauf(), [])
@@ -256,7 +280,7 @@ class ServerTest(unittest.TestCase):
         erste, zweite = [p["id"] for p in self.bestand()]
         self.aendern(erste, mindestbestand=2)
         self.assertEqual(self.einkauf(), [])
-        self.assertEqual(self.entnehmen(erste), (200, {"einkaufsliste": True}))
+        self.assertEqual(self.entnehmen(erste), (200, {"einkaufsliste": True, "rest": 1}))
         self.assertEqual(self.einkauf(), [("Milch", "")])
         self.aendern(zweite, mindestbestand=0)
         self.assertEqual(self.einkauf(), [])

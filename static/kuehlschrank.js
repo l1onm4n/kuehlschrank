@@ -3,10 +3,10 @@
 const element = id => document.getElementById(id);
 const [meldung, ueberblick, formular, foto, barcode, produkt, ablauf, einlagern, suche, leer, vorlage,
   uhrzeit, datum, aktualisiert, kategorie, person, filter, ort, ohne, bekannte, vorschlag, entnehmen, aendern,
-  aufschreiben] =
+  aufschreiben, nimmt] =
   ["meldung", "ueberblick", "formular", "foto", "barcode", "produkt", "ablauf", "einlagern", "suche", "leer", "eintrag",
     "uhrzeit", "datum", "aktualisiert", "kategorie", "person", "filter", "ort", "ohne", "bekannte", "vorschlag",
-    "entnehmen", "aendern", "aufschreiben"].map(element);
+    "entnehmen", "aendern", "aufschreiben", "nimmt"].map(element);
 
 const relativ = new Intl.RelativeTimeFormat("de", { numeric: "auto" });
 const uhrformat = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-digit" });
@@ -72,18 +72,36 @@ function fragen(dialog) {
 
 const stueck = (anzahl, name) => anzahl > 1 ? `${anzahl} × ${name}` : name;
 
-async function entnehmenFragen({ ids, name, reserviert }) {
-  const felder = entnehmen.querySelector("form").elements;
+// Alle Exemplare gehören zum selben Produkt, dürfen aber an verschiedenen Orten liegen.
+async function entnehmenFragen(exemplare) {
+  const { name } = exemplare[0];
+  const form = entnehmen.querySelector("form");
+  const felder = form.elements;
+  // Zuerst weg soll, was niemandem gehört, davon das, was am frühesten abläuft: Danach ist der Bestand schon sortiert.
+  const sortiert = [...exemplare].sort((a, b) => !!a.reserviert - !!b.reserviert);
+  const orte = [...new Set(sortiert.map(p => p.ort))];
+  const stapel = ort => sortiert.filter(p => p.ort === ort);
+  const gewaehlt = () => stapel(felder.ort.value).slice(0, Number(felder.anzahl.value));
+  form.oninput = () => {
+    felder.anzahl.max = stapel(felder.ort.value).length;
+    const besitzer = [...new Set(gewaehlt().map(p => p.reserviert).filter(Boolean))].join(" und ");
+    entnehmen.querySelector(".reserviert").textContent = besitzer && `Reserviert für ${besitzer}. Frag lieber vorher nach.`;
+  };
   entnehmen.querySelector("h2").textContent = `${name} entnehmen?`;
-  entnehmen.querySelector(".reserviert").textContent = reserviert && `Reserviert für ${reserviert}. Frag lieber vorher nach.`;
+  felder.ort.replaceChildren(...orte.map(ort => new Option(`${ort} (${stapel(ort).length} da)`, ort)));
+  if (orte.includes(aktiverReiter().dataset.ort)) felder.ort.value = aktiverReiter().dataset.ort;
+  felder.anzahl.value = 1;
   felder.person.value = person.defaultValue;
+  form.oninput();
   const wahl = await fragen(entnehmen);
   if (!wahl) return;
   const wer = felder.person.value.trim();
+  const ids = gewaehlt().map(p => p.id);
   try {
-    const { einkaufsliste } = await api("POST", "entnehmen", { id: ids[0], person: wer, einkaufen: wahl === "einkaufen" });
+    const { einkaufsliste, rest } = await api("POST", "entnehmen", { ids, person: wer, einkaufen: wahl === "einkaufen" });
     nameMerken(wer);
-    melden(`Entnommen: ${name}` + (einkaufsliste ? ". Steht auf der Einkaufsliste." : ""));
+    melden(`Entnommen: ${stueck(ids.length, name)}, ${rest ? `insgesamt noch ${rest} da` : "jetzt ist nichts mehr da"}.`
+      + (einkaufsliste ? " Steht auf der Einkaufsliste." : ""));
   } finally {
     await laden();
   }
@@ -120,10 +138,14 @@ function eintragBauen(p) {
   link.hidden = !hatBarcode;
   link.href = `produkt.html?barcode=${p.barcode}`;
   link.setAttribute("aria-label", `Inhaltsstoffe von ${p.name}`);
-  for (const [klasse, aktion] of [["entnehmen", entnehmenFragen], ["aendern", aendernFragen]]) {
+  const aktionen = {
+    entnehmen: () => entnehmenFragen(bestand.filter(({ id }) => p.ids.includes(id))),
+    aendern: () => aendernFragen(p),
+  };
+  for (const [klasse, aktion] of Object.entries(aktionen)) {
     const knopf = li.querySelector("." + klasse);
     knopf.setAttribute("aria-label", `${p.name} ${knopf.textContent.toLowerCase()}`);
-    knopf.addEventListener("click", mitFehlermeldung(() => aktion(p)));
+    knopf.addEventListener("click", mitFehlermeldung(aktion));
   }
   return li;
 }
@@ -263,10 +285,28 @@ function formularLeeren(mitBarcode = true) {
   else produkt.setAttribute("list", "bekannte");
 }
 
+// Am Rechner gleich bereit für den USB-Scanner; am Handy würde das nur die Tastatur öffnen.
+function bereitZumScannen() {
+  (matchMedia("(pointer: fine)").matches ? barcode : foto).focus();
+}
+
+async function gescanntesEntnehmen(code) {
+  barcode.value = "";
+  await laden();
+  const exemplare = bestand.filter(p => p.barcode === code);
+  if (!exemplare.length) throw new Error(`Vom Barcode ${code} ist nichts eingelagert.`);
+  try {
+    await entnehmenFragen(exemplare);
+  } finally {
+    bereitZumScannen();
+  }
+}
+
 async function barcodeUebernehmen() {
   barcode.value = barcode.value.replace(/\D/g, "");
   const code = barcode.value;
   if (!barcode.validity.valid || code === letzterBarcode) return;
+  if (nimmt.checked) return gescanntesEntnehmen(code);
   letzterBarcode = code;
   produkt.value = kategorie.value = "";
   ort.selectedIndex = 0;
@@ -339,6 +379,7 @@ barcode.addEventListener("keydown", ereignis => {
   mitFehlermeldung(barcodeUebernehmen)();
 });
 
+document.querySelector(".modus").addEventListener("change", () => formularLeeren());
 ohne.addEventListener("click", () => {
   const mitBarcode = formular.classList.contains("ohne");
   formularLeeren(mitBarcode);
@@ -366,8 +407,7 @@ formular.addEventListener("submit", mitFehlermeldung(async ereignis => {
   }
   nameMerken(daten.person.trim());
   formularLeeren();
-  // Am Rechner gleich bereit für den USB-Scanner; am Handy würde das nur die Tastatur öffnen.
-  (matchMedia("(pointer: fine)").matches ? barcode : foto).focus();
+  bereitZumScannen();
   melden(`Eingelagert: ${stueck(daten.anzahl, daten.name.trim())}`);
   await laden();
 }));

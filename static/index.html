@@ -22,6 +22,10 @@
     <span id="datum"></span>
     <p>Zuletzt aktualisiert: <span id="aktualisiert">noch nie</span></p>
   </div>
+  <div class="modus" role="radiogroup" aria-label="Was möchtest du tun?">
+    <label><input type="radio" name="modus" checked>Einlagern</label>
+    <label><input type="radio" name="modus" id="nimmt">Entnehmen</label>
+  </div>
   <form id="formular">
     <label class="scannen"><input id="foto" type="file" accept="image/*" capture="environment">Barcode scannen</label>
     <label>oder Nummer eintippen
@@ -50,8 +54,9 @@
           <option>Kühlschrank</option>
           <option>Gefrierfach</option>
           <option>Vorratsschrank</option>
+          <option>Lager</option>
         </select></label>
-        <label>Anzahl <input name="anzahl" type="number" min="1" max="50" value="1" required></label>
+        <label>Anzahl <input name="anzahl" type="number" min="1" max="500" value="1" required></label>
       </div>
       <label>Haltbar bis <input id="ablauf" name="ablauf" type="date" min="2000-01-01" max="2099-12-31" required></label>
       <button type="button" id="vorschlag" hidden></button>
@@ -70,6 +75,7 @@
     <a href="#kuehlschrank" data-ansicht="vorrat" data-ort="Kühlschrank">Kühlschrank <span></span></a>
     <a href="#gefrierfach" data-ansicht="vorrat" data-ort="Gefrierfach">Gefrierfach <span></span></a>
     <a href="#vorratsschrank" data-ansicht="vorrat" data-ort="Vorratsschrank">Vorratsschrank <span></span></a>
+    <a href="#lager" data-ansicht="vorrat" data-ort="Lager">Lager <span></span></a>
     <a href="#einkaufsliste" data-ansicht="einkauf">Einkaufsliste <span></span></a>
     <a href="#verlauf" data-ansicht="verlauf">Verlauf</a>
   </nav>
@@ -115,7 +121,9 @@
 <dialog id="entnehmen" aria-labelledby="entnehmen-titel">
   <form method="dialog">
     <h2 id="entnehmen-titel"></h2>
-    <p class="reserviert"></p>
+    <label>Woher? <select name="ort"></select></label>
+    <label>Wie viele? <input name="anzahl" type="number" min="1" required autofocus></label>
+    <p class="reserviert" role="status"></p>
     <label>Entnommen von <input name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>
     <button value="entnehmen" class="wichtig">Entnehmen</button>
     <button value="einkaufen">Entnehmen und auf die Einkaufsliste</button>
@@ -134,7 +142,7 @@
       <legend>Gilt für alle Exemplare</legend>
       <label>Produkt <input name="name" maxlength="100" required autocomplete="off"></label>
       <label>Kategorie <select name="kategorie"></select></label>
-      <label>Mindestbestand <input name="mindestbestand" type="number" min="0" max="50" required aria-describedby="mindest-hilfe"></label>
+      <label>Mindestbestand <input name="mindestbestand" type="number" min="0" max="500" required aria-describedby="mindest-hilfe"></label>
       <p id="mindest-hilfe">Ist weniger da, kommt das Produkt von selbst auf die Einkaufsliste. 0 schaltet das aus.</p>
     </fieldset>
     <button value="speichern" class="wichtig">Speichern</button>

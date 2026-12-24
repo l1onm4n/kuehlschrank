@@ -88,6 +88,12 @@ button:disabled { opacity: 0.6; cursor: progress; }
 form, .details { display: grid; gap: 1rem; }
 form { margin-top: 1rem; }
 
+.modus { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1rem; border: 2px solid #fff; border-radius: 0.375rem; }
+.modus label { position: relative; display: grid; place-items: center; min-height: 2.75rem; font-weight: 700; }
+.modus label:has(:checked) { background: #fff; color: var(--dunkel); }
+.modus input { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modus label:focus-within { outline: 3px solid #fff; outline-offset: 4px; }
+
 .scannen, #einlagern { display: grid; place-items: center; }
 .scannen, #einlagern, .wichtig { background: var(--butter); color: var(--dunkel); }
 #ohne, #vorschlag { border-color: #fff; background: none; color: #fff; }
@@ -98,6 +104,7 @@ form { margin-top: 1rem; }
 #formular:not(.ohne, :has(#barcode:valid)) .details { display: none; }
 #formular.ohne label:has(#barcode), #formular.ohne .scannen { display: none; }
 #formular:has(#barcode:valid) #ohne { display: none; }
+.modus:has(#nimmt:checked) + form :is(.details, #ohne) { display: none; }
 .paar { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0.75rem; }
 .paar.ort { grid-template-columns: 1fr 5rem; }
 .paar > label { min-width: 0; }
@@ -105,16 +112,17 @@ form:has(#barcode:valid) .scannen { min-height: 3rem; border-color: #fff; backgr
 
 /* Der Innenraum: Fächer mit Glasböden */
 main { padding: 1.25rem; }
-.reiter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; margin-bottom: 1.5rem; }
+.reiter { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 1.5rem; }
 .reiter a {
-  padding: 0.625rem 0.25rem;
+  flex: 1 0 auto;
+  padding: 0.625rem 0.5rem;
   border-bottom: 0.25rem solid var(--glas);
   font-weight: 700;
   text-align: center;
   text-decoration: none;
 }
 .reiter a[aria-current] { border-radius: 0.375rem 0.375rem 0 0; background: var(--tuer); color: #fff; }
-.reiter span { display: block; font-weight: 500; font-variant-numeric: tabular-nums; }
+.reiter span { font-weight: 500; font-variant-numeric: tabular-nums; }
 .suche { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; max-width: 40rem; }
 .suche :is(input, select), #aufschreiben input, dialog :is(input, select) { border-color: var(--akzent); }
 section, #leer { margin-top: 1.75rem; }
@@ -187,9 +195,7 @@ mark { padding: 0 0.25rem; background: var(--butter); color: var(--dunkel); }
   body { display: grid; grid-template: 1fr auto / 22rem 1fr; min-height: 100vh; }
   /* Feste Plätze, damit von Browser-Erweiterungen eingefügte Elemente nichts verschieben. */
   .tuer { grid-area: 1 / 1 / 3; padding: 2.5rem 2rem; }
-  .reiter { display: flex; }
-  .reiter a { padding: 0.625rem 1rem; }
-  .reiter span { display: inline; }
+  .reiter a { flex-grow: 0; padding: 0.625rem 0.75rem; }
   footer { grid-area: 2 / 2; padding: 0 2.5rem 1.5rem; }
   .tuer form { position: sticky; top: 4rem; margin-top: 2rem; }
   main { grid-area: 1 / 2; max-width: 72rem; padding: 2.5rem; }
