@@ -36,6 +36,7 @@ Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl
 - **Mindestbestand:** Ist weniger da, kommt das Produkt von selbst auf die Einkaufsliste. Du stellst ihn unter „Ändern“ ein.
 - **Reservieren:** Steht bei „Reserviert für“ ein Name, erscheint „Finger weg, gehört …“ und beim Entnehmen ein Hinweis. Gesperrt ist das Produkt nicht.
 - **Einkaufsliste:** Wieder eingelagerte Produkte verschwinden von selbst, sobald der Mindestbestand erreicht ist. Von Hand Aufgeschriebenes hakst du mit „Erledigt“ ab.
+- **Zuletzt entnommen:** steht unter jedem Bestand: die letzten 10 Entnahmen an diesem Ort mit Name, Menge und Uhrzeit.
 - **Verlauf:** zeigt die letzten 200 Vorgänge: wer wann was eingelagert oder entnommen hat. Nach einem Jahr werden sie gelöscht.
 - **Inhaltsstoffe:** Der Link beim Produkt öffnet eine Seite mit den Zutaten.
 - **Dunkle Darstellung:** richtet sich nach dem Gerät, unten auf der Seite kannst du sie fest einstellen.

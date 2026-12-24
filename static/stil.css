@@ -125,7 +125,8 @@ main { padding: 1.25rem; }
 .reiter span { font-weight: 500; font-variant-numeric: tabular-nums; }
 .suche { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; max-width: 40rem; }
 .suche :is(input, select), #aufschreiben input, dialog :is(input, select) { border-color: var(--akzent); }
-section, #leer { margin-top: 1.75rem; }
+section, #leer, #entnommen { margin-top: 1.75rem; }
+#entnommen a { display: inline-block; padding: 0.625rem 0; }
 .abgelaufen :is(h2, .wann) { color: var(--rot); }
 .bald :is(h2, .wann) { color: var(--bernstein); }
 

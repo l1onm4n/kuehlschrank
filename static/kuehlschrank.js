@@ -240,6 +240,10 @@ function anzeigen() {
     : alle.length ? "Hier liegt gerade nichts."
     : "Noch nichts eingelagert. Scanne den Barcode deines ersten Produkts.";
 
+  const entnommen = verlauf.filter(v => v.art === "entnommen" && (!aktiv.dataset.ort || v.ort === aktiv.dataset.ort)).slice(0, 10);
+  element("entnommen").hidden = !entnommen.length;
+  element("entnommen").querySelector("ul").replaceChildren(...entnommen.map(verlaufBauen));
+
   element("einkauf").replaceChildren(...einkauf.map(einkaufBauen));
   element("einkauf-leer").hidden = einkauf.length > 0;
   element("verlauf").replaceChildren(...verlauf.map(verlaufBauen));
