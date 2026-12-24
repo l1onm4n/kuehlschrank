@@ -29,8 +29,8 @@ Anderer Port: `python3 app.py 9000`, bei Docker in `compose.yaml` die erste Zahl
 - **Datum vorschlagen:** Hast du ein Produkt schon einmal eingelagert, bietet „Wie sonst“ die übliche Haltbarkeit an. Es zählt aber das Datum auf der Packung.
 - **Dein Name:** Beim ersten Mal trägst du ihn bei „Eingelagert von“ ein. Der Browser merkt ihn sich und schickt ihn danach automatisch mit. Es ist keine Anmeldung: Jeder kann auch einen anderen Namen eintragen.
 - **Reiter:** Kühlschrank, Gefrierfach, Vorratsschrank und Lager (für große Bestände) zeigen nur, was dort liegt, „Alles“ den gesamten Bestand. Die Listen sind nach Ablaufdatum sortiert. „Bald essen“ heißt: läuft in höchstens 3 Tagen ab.
-- **Entnehmen per Scan:** Oben auf „Entnehmen“ umschalten und den Barcode scannen. Die App zeigt, wo wie viele Stück liegen, und fragt nach Anzahl und Name. Danach ist sie gleich bereit für den nächsten Scan.
-- **Entnehmen aus der Liste:** Der Knopf am Produkt öffnet dieselbe Abfrage, auch für Produkte ohne Barcode. Auf Wunsch kommt das Produkt gleich auf die Einkaufsliste.
+- **Entnehmen per Scan (nur Lager):** Den Reiter „Lager“ öffnen, oben auf „Entnehmen“ umschalten und den Barcode scannen. Die App zeigt, wie viele Stück im Lager liegen, und fragt nach Anzahl und Name. Danach ist sie gleich bereit für den nächsten Scan.
+- **Entnehmen aus der Liste:** Der Knopf am Produkt öffnet dieselbe Abfrage, an jedem Ort und auch für Produkte ohne Barcode. Auf Wunsch kommt das Produkt gleich auf die Einkaufsliste.
 - **Was zuerst weggeht:** Beim Scannen bucht die App zuerst ab, was am frühesten abläuft. Reserviertes kommt zuletzt dran.
 - **Ändern:** korrigiert einen Eintrag oder verschiebt ihn an einen anderen Ort. Name, Kategorie und Mindestbestand gelten für alle Exemplare des Produkts.
 - **Mindestbestand:** Ist weniger da, kommt das Produkt von selbst auf die Einkaufsliste. Du stellst ihn unter „Ändern“ ein.

@@ -101,9 +101,10 @@ class ServerTest(unittest.TestCase):
     def test_aus_einem_grossen_bestand_mehrere_auf_einmal_entnehmen(self):
         self.einlagern(anzahl=500, ort="Lager")
         self.einlagern(ablauf="2027-01-05", ort="Lager")
-        ids = [p["id"] for p in self.bestand()]
+        self.einlagern(ort="Kühlschrank")  # zählt nicht zum Rest im Lager
+        ids = [p["id"] for p in self.bestand() if p["ort"] == "Lager"]
         self.assertEqual(self.entnehmen(*ids[-3:]), (200, {"einkaufsliste": False, "rest": 498}))
-        self.assertEqual([p["id"] for p in self.bestand()], ids[:-3])
+        self.assertEqual([p["id"] for p in self.bestand() if p["ort"] == "Lager"], ids[:-3])
         neuester = self.anfrage("GET", "/api/verlauf")[1][0]
         self.assertEqual((neuester["art"], neuester["anzahl"], neuester["ort"], neuester["person"]), ("entnommen", 3, "Lager", "Ben"))
 

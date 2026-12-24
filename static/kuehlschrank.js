@@ -13,6 +13,7 @@ const uhrformat = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-di
 const datumsformat = new Intl.DateTimeFormat("de", { dateStyle: "full" });
 const standformat = new Intl.DateTimeFormat("de", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const BALD_TAGE = 3;
+const modus = document.querySelector(".modus");
 const reiter = [...document.querySelectorAll(".reiter a")];
 let bestand = [];
 let einkauf = [];
@@ -72,24 +73,21 @@ function fragen(dialog) {
 
 const stueck = (anzahl, name) => anzahl > 1 ? `${anzahl} × ${name}` : name;
 
-// Alle Exemplare gehören zum selben Produkt, dürfen aber an verschiedenen Orten liegen.
+// Alle Exemplare gehören zum selben Produkt und liegen am selben Ort.
 async function entnehmenFragen(exemplare) {
-  const { name } = exemplare[0];
+  const { name, ort } = exemplare[0];
   const form = entnehmen.querySelector("form");
   const felder = form.elements;
   // Zuerst weg soll, was niemandem gehört, davon das, was am frühesten abläuft: Danach ist der Bestand schon sortiert.
   const sortiert = [...exemplare].sort((a, b) => !!a.reserviert - !!b.reserviert);
-  const orte = [...new Set(sortiert.map(p => p.ort))];
-  const stapel = ort => sortiert.filter(p => p.ort === ort);
-  const gewaehlt = () => stapel(felder.ort.value).slice(0, Number(felder.anzahl.value));
+  const gewaehlt = () => sortiert.slice(0, Number(felder.anzahl.value));
   form.oninput = () => {
-    felder.anzahl.max = stapel(felder.ort.value).length;
     const besitzer = [...new Set(gewaehlt().map(p => p.reserviert).filter(Boolean))].join(" und ");
     entnehmen.querySelector(".reserviert").textContent = besitzer && `Reserviert für ${besitzer}. Frag lieber vorher nach.`;
   };
   entnehmen.querySelector("h2").textContent = `${name} entnehmen?`;
-  felder.ort.replaceChildren(...orte.map(ort => new Option(`${ort} (${stapel(ort).length} da)`, ort)));
-  if (orte.includes(aktiverReiter().dataset.ort)) felder.ort.value = aktiverReiter().dataset.ort;
+  entnehmen.querySelector(".da").textContent = `${ort}: ${sortiert.length} da`;
+  felder.anzahl.max = sortiert.length;
   felder.anzahl.value = 1;
   felder.person.value = person.defaultValue;
   form.oninput();
@@ -100,7 +98,7 @@ async function entnehmenFragen(exemplare) {
   try {
     const { einkaufsliste, rest } = await api("POST", "entnehmen", { ids, person: wer, einkaufen: wahl === "einkaufen" });
     nameMerken(wer);
-    melden(`Entnommen: ${stueck(ids.length, name)}, ${rest ? `insgesamt noch ${rest} da` : "jetzt ist nichts mehr da"}.`
+    melden(`Entnommen: ${stueck(ids.length, name)}. ${ort}: ${rest ? `noch ${rest}` : "nichts mehr"} da.`
       + (einkaufsliste ? " Steht auf der Einkaufsliste." : ""));
   } finally {
     await laden();
@@ -206,6 +204,12 @@ function anzeigen() {
       : bestand.filter(p => !link.dataset.ort || p.ort === link.dataset.ort).length;
     if (link.firstElementChild) link.firstElementChild.textContent = zahl;
   }
+  // Per Scan entnehmen geht nur im Lager.
+  modus.hidden = aktiv.dataset.ort !== "Lager";
+  if (modus.hidden && nimmt.checked) {
+    modus.querySelector("input").checked = true;
+    formularLeeren();
+  }
   for (const ansicht of ["vorrat", "einkauf", "verlauf"]) element("ansicht-" + ansicht).hidden = ansicht !== aktiv.dataset.ansicht;
 
   const heute = Date.parse(new Date().toLocaleDateString("sv")); // "sv" ergibt JJJJ-MM-TT in Ortszeit
@@ -293,8 +297,8 @@ function bereitZumScannen() {
 async function gescanntesEntnehmen(code) {
   barcode.value = "";
   await laden();
-  const exemplare = bestand.filter(p => p.barcode === code);
-  if (!exemplare.length) throw new Error(`Vom Barcode ${code} ist nichts eingelagert.`);
+  const exemplare = bestand.filter(p => p.barcode === code && p.ort === "Lager");
+  if (!exemplare.length) throw new Error(`Vom Barcode ${code} liegt nichts im Lager.`);
   try {
     await entnehmenFragen(exemplare);
   } finally {
@@ -379,7 +383,7 @@ barcode.addEventListener("keydown", ereignis => {
   mitFehlermeldung(barcodeUebernehmen)();
 });
 
-document.querySelector(".modus").addEventListener("change", () => formularLeeren());
+modus.addEventListener("change", () => formularLeeren());
 ohne.addEventListener("click", () => {
   const mitBarcode = formular.classList.contains("ohne");
   formularLeeren(mitBarcode);

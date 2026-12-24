@@ -22,7 +22,7 @@
     <span id="datum"></span>
     <p>Zuletzt aktualisiert: <span id="aktualisiert">noch nie</span></p>
   </div>
-  <div class="modus" role="radiogroup" aria-label="Was möchtest du tun?">
+  <div class="modus" role="radiogroup" hidden aria-label="Was möchtest du tun?">
     <label><input type="radio" name="modus" checked>Einlagern</label>
     <label><input type="radio" name="modus" id="nimmt">Entnehmen</label>
   </div>
@@ -121,7 +121,7 @@
 <dialog id="entnehmen" aria-labelledby="entnehmen-titel">
   <form method="dialog">
     <h2 id="entnehmen-titel"></h2>
-    <label>Woher? <select name="ort"></select></label>
+    <p class="da"></p>
     <label>Wie viele? <input name="anzahl" type="number" min="1" required autofocus></label>
     <p class="reserviert" role="status"></p>
     <label>Entnommen von <input name="person" maxlength="50" required autocomplete="given-name" placeholder="Dein Name"></label>

@@ -327,7 +327,7 @@ class Handler(SimpleHTTPRequestHandler):
                            "WHERE barcode = ?", (person, barcode))
             nachbestellen(db, barcode)
             gelistet = db.execute("SELECT 1 FROM einkauf WHERE barcode = ?", (barcode,)).fetchone()
-            rest = db.execute("SELECT COUNT(*) FROM bestand WHERE barcode = ?", (barcode,)).fetchone()[0]
+            rest = db.execute("SELECT COUNT(*) FROM bestand WHERE barcode = ? AND ort = ?", (barcode, ort)).fetchone()[0]
         return 200, {"einkaufsliste": bool(gelistet), "rest": rest}
 
     def aufschreiben(self, daten):
